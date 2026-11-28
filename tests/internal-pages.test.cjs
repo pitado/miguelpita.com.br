@@ -77,3 +77,41 @@ test("notes editor talks to the notes API with the optional key", () => {
   assert.match(js, /\/api\/notes\//);
   assert.match(js, /X-Notes-Key/);
 });
+
+test("work page lists the production projects and studies", () => {
+  const html = read("work/index.html");
+
+  for (const url of [
+    "https://pitou.com.br",
+    "https://receitando.miguelpita.com.br",
+    "https://www.acerto.site",
+    "https://github.com/pitado/re.conecta",
+    "https://github.com/pitado/jogoteca"
+  ]) {
+    assert.ok(html.includes(url), `faltou ${url}`);
+  }
+  assert.match(html, /\/api#pitou/);
+  assert.match(html, /data-filter="all"/);
+});
+
+test("lab page links the notes tool and the home DNA", () => {
+  const html = read("lab/index.html");
+  const js = read("lab/lab.js");
+
+  assert.match(html, /id="notesJump"/);
+  assert.match(html, /id="dnaTraits"/);
+  assert.match(js, /\/notes\//);
+  assert.match(js, /MPAdaptiveArt/);
+});
+
+test("lab and work reuse the procedural DNA theme", () => {
+  for (const file of ["lab/index.html", "work/index.html"]) {
+    const html = read(file);
+
+    assert.match(html, /internal\.css/);
+    assert.match(html, /pages\.css/);
+    assert.match(html, /adaptive-profile\.js/);
+    assert.match(html, /grammar-v12\.js/);
+    assert.match(html, /internal-theme\.js/);
+  }
+});
