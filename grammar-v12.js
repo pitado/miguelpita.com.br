@@ -642,6 +642,91 @@
     }
   }
 
+  /* LINGUAGEM (V15). Superficie decide o tempero; linguagem decide
+     o desenho. Com 5 linguagens x 5 superficies x 6 gramaticas,
+     duas pecas raramente se parecem a primeira vista.
+     styleCell: tamanho da celula em px (pontilhado) ou densidade
+     dos tracos (hachura, fluxo). */
+  const STYLES = {
+    contorno: { index: 0, weight: 3, cell: [8, 8] },
+    pontilhado: { index: 1, weight: 2, cell: [5.5, 11] },
+    hachura: { index: 2, weight: 2, cell: [6, 13] },
+    mancha: { index: 3, weight: 2, cell: [8, 8] },
+    fluxo: { index: 4, weight: 2, cell: [6, 14] },
+    // Fora do sorteio ponderado de proposito: entra por um dado
+    // derivado (ver applyStyle) para nao mudar as pecas ja existentes.
+    celulas: { index: 5, weight: 0, cell: [3.5, 7.5] }
+  };
+
+  const CELL_CHANCE = 0.16;
+
+  const STYLE_NAMES = Object.keys(STYLES);
+
+  function readStyleOverride() {
+    try {
+      const raw = new URLSearchParams(window.location.search)
+        .get("artStyle")
+        ?.trim()
+        .toLowerCase();
+
+      return raw && STYLES[raw] ? raw : null;
+    }
+    catch {
+      return null;
+    }
+  }
+
+  function applyStyle(geometry, rng) {
+    let name = readStyleOverride() ||
+      rng.weighted(STYLE_NAMES.filter(key => STYLES[key].weight > 0).map(key => [key, STYLES[key].weight]));
+
+    // Estilhaco com faixas chapadas ou fios ficava "jogado": cortes
+    // duros sem leitura. Ali a peca troca para uma linguagem de
+    // traco. Troca, nao re-sorteio, para as outras pecas nao mudarem.
+    if (geometry.topology === "shards" && !readStyleOverride()) {
+      if (name === "mancha") name = "hachura";
+      else if (name === "fluxo") name = "pontilhado";
+    }
+
+    // Cratera tem o miolo plano: em mancha virava um borrao chapado.
+    if (geometry.topology === "crater" && name === "mancha" && !readStyleOverride()) {
+      name = "hachura";
+    }
+
+    // Papel claro so ficou bom em pontilhado e fluxo; com curva fina
+    // ou hachura lia como rascunho apagado.
+    if (geometry.paletteRegime === "papel" && !readStyleOverride()) {
+      if (name === "contorno" || name === "hachura") {
+        name = geometry.topology === "shards" ? "pontilhado" : "fluxo";
+      }
+    }
+    const spec = STYLES[name];
+
+    geometry.styleName = name;
+    geometry.style = spec.index;
+    geometry.styleAngle = rng.between(0, Math.PI);
+    geometry.styleCell = rng.between(spec.cell[0], spec.cell[1]);
+
+    // Celulas (V15.1): dado tirado dos valores ja sorteados, sem
+    // consumir o gerador.
+    const roll = (geometry.styleAngle * 1000.37) % 1;
+    const forced = readStyleOverride();
+    if (forced === "celulas" || (!forced && roll < CELL_CHANCE && geometry.topology !== "shards")) {
+      const cells = STYLES.celulas;
+      const unit = (geometry.styleAngle / Math.PI * 7.31) % 1;
+      geometry.styleName = "celulas";
+      geometry.style = cells.index;
+      geometry.styleCell = cells.cell[0] + (cells.cell[1] - cells.cell[0]) * unit;
+      return;
+    }
+
+    // Mancha le melhor com faixas largas, mas nao tao poucas que
+    // sobrem areas chapadas enormes.
+    if (name === "mancha") {
+      geometry.lineScale = rng.between(0.46, 0.72);
+    }
+  }
+
   function applySurface(geometry, rng) {
     const name = readSurfaceOverride() ||
       rng.weighted(SURFACE_NAMES.map(key => [key, SURFACES[key].weight]));
@@ -664,7 +749,24 @@
   const WARP_PRODUCT_MAX = 0.42;
   const FOLD_PRODUCT_MAX = 0.62;
 
+  const FAULT_MAX = 0.11;
+
   function keepOrganic(geometry) {
+    // Falha forte vira costura reta atravessando a peca (V15.1).
+    if (Number.isFinite(geometry.faultStrength)) {
+      geometry.faultStrength = Math.min(geometry.faultStrength, FAULT_MAX);
+    }
+
+    /* Papel claro com preenchimento forte virava borrao cinza com
+       rastro branco, e linha fina demais sumia no branco. No papel,
+       o tom vem das linhas, nao da mancha. */
+    if (geometry.paletteRegime === "papel") {
+      if (Number.isFinite(geometry.fillAmount)) geometry.fillAmount *= 0.45;
+      if (Number.isFinite(geometry.fineAmount)) geometry.fineAmount = Math.max(geometry.fineAmount, 0.9);
+      if (Number.isFinite(geometry.structAmount)) geometry.structAmount = Math.max(geometry.structAmount, 0.95);
+      if (Number.isFinite(geometry.lineScale)) geometry.lineScale = Math.min(geometry.lineScale, 1.0);
+    }
+
     for (const [amp, scale] of [["warpA", "warpScaleA"], ["warpB", "warpScaleB"]]) {
       if (!Number.isFinite(geometry[scale]) || !Number.isFinite(geometry[amp])) continue;
       geometry[scale] = Math.min(geometry[scale], WARP_SCALE_MAX);
@@ -696,6 +798,7 @@
 
     geometryTransforms[grammarIndex](geometry, geometryRng);
     applySurface(geometry, geometryRng);
+    applyStyle(geometry, geometryRng);
     keepOrganic(geometry);
 
     // Rede de seguranca: nenhuma gramatica entrega cor abaixo do
@@ -746,6 +849,7 @@
     version: VERSION,
     grammars: [...GRAMMARS],
     surfaces: [...SURFACE_NAMES],
+    styles: [...STYLE_NAMES],
     createProfile,
     tuneQualityFromRuntime,
     resetIdentity: baseResetIdentity
