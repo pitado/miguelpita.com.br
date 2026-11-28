@@ -16,6 +16,16 @@
     "interference"
   ];
 
+  // indices de GRAMMARS
+  const GRAMMAR_WEIGHTS = [
+    [0, 4], // organic
+    [1, 3], // geological
+    [2, 1], // technical
+    [3, 1], // fragmented
+    [4, 2], // radial
+    [5, 2]  // interference
+  ];
+
   const baseApi = window.MPAdaptiveArt;
   const baseCreateProfile = baseApi.createProfile.bind(baseApi);
   const baseTuneQuality = baseApi.tuneQualityFromRuntime.bind(baseApi);
@@ -155,7 +165,10 @@
     const override = readGrammarOverride();
     if (override !== null) return override;
 
-    return random.int(GRAMMARS.length);
+    // V14: pesos puxam para as gramaticas de leitura organica.
+    // technical (cristal) e fragmented (filamento) continuam
+    // existindo, mas viraram raridade em vez de 1 em cada 3.
+    return random.weighted(GRAMMAR_WEIGHTS);
   }
 
   // Gerador reproduzível, derivado do estado: tuneQualityFromRuntime
@@ -278,9 +291,9 @@
   // transformacoes desta camada. Vem da base; o literal e so para
   // quando a camada roda isolada nos testes.
   const SATURATION_FLOOR = baseApi.SATURATION_FLOOR || {
-    background: 0.46,
-    line: 0.52,
-    accent: 0.74
+    background: 0.08,
+    line: 0.12,
+    accent: 0.30
   };
 
   function keepVivid(color, floor) {
@@ -586,6 +599,86 @@
     return next;
   }
 
+  /* =========================================================
+     SUPERFICIE (V14)
+
+     Ate a V13 toda peca era desenhada do mesmo jeito: tres
+     camadas de linha fina com a mesma densidade relativa e
+     opacidade fixa por cima do fundo chapado. Gramatica,
+     topologia e paleta mudavam, mas o olho lia sempre "textura de
+     curva de nivel fina", e por isso as pecas pareciam iguais.
+
+     Agora cada peca sorteia tambem COMO e desenhada:
+       contorno  linhas limpas, pouco preenchimento
+       relevo    massas tonais suaves + poucas linhas largas
+       terraco   faixas tonais em degrau, como mapa hipsometrico
+       gravura   linha fina abundante, quase sem preenchimento
+       aquarela  manchas tonais sem degrau, linha leve
+     lineScale muda o espacamento das curvas por um fator de ate
+     4x entre pecas: umas tem poucas curvas largas, outras muitas.
+  ========================================================= */
+
+  const SURFACES = {
+    contorno: { weight: 4, lineScale: [0.70, 1.10], fill: [0.06, 0.16], terrace: [0.0, 0.2], fine: [0.85, 1.0], struct: [0.85, 1.0] },
+    relevo: { weight: 3, lineScale: [0.38, 0.62], fill: [0.30, 0.48], terrace: [0.0, 0.25], fine: [0.30, 0.55], struct: [0.80, 1.0] },
+    terraco: { weight: 2, lineScale: [0.30, 0.52], fill: [0.26, 0.42], terrace: [0.75, 1.0], fine: [0.15, 0.35], struct: [0.70, 0.95] },
+    gravura: { weight: 2, lineScale: [1.05, 1.45], fill: [0.04, 0.14], terrace: [0.0, 0.1], fine: [1.0, 1.15], struct: [0.45, 0.70] },
+    aquarela: { weight: 2, lineScale: [0.50, 0.85], fill: [0.34, 0.52], terrace: [0.0, 0.1], fine: [0.35, 0.60], struct: [0.35, 0.60] }
+  };
+
+  const SURFACE_NAMES = Object.keys(SURFACES);
+
+  function readSurfaceOverride() {
+    try {
+      const raw = new URLSearchParams(window.location.search)
+        .get("artSurface")
+        ?.trim()
+        .toLowerCase();
+
+      return raw && SURFACES[raw] ? raw : null;
+    }
+    catch {
+      return null;
+    }
+  }
+
+  function applySurface(geometry, rng) {
+    const name = readSurfaceOverride() ||
+      rng.weighted(SURFACE_NAMES.map(key => [key, SURFACES[key].weight]));
+    const spec = SURFACES[name];
+
+    geometry.surface = name;
+    geometry.lineScale = rng.between(spec.lineScale[0], spec.lineScale[1]);
+    geometry.fillAmount = rng.between(spec.fill[0], spec.fill[1]);
+    geometry.terrace = rng.between(spec.terrace[0], spec.terrace[1]);
+    geometry.fineAmount = rng.between(spec.fine[0], spec.fine[1]);
+    geometry.structAmount = rng.between(spec.struct[0], spec.struct[1]);
+  }
+
+  /* Rede organica (V14). O que deixava a peca "zoada" era ruido de
+     alta frequencia com amplitude alta: warpScale ~7 com warp ~0,2
+     vira minhoca/chuvisco, nao fluxo. O limite e no PRODUTO
+     frequencia x amplitude, entao uma peca pode ser bem turbulenta
+     ou bem granulada, so nao as duas coisas ao mesmo tempo. */
+  const WARP_SCALE_MAX = 4.8;
+  const WARP_PRODUCT_MAX = 0.42;
+  const FOLD_PRODUCT_MAX = 0.62;
+
+  function keepOrganic(geometry) {
+    for (const [amp, scale] of [["warpA", "warpScaleA"], ["warpB", "warpScaleB"]]) {
+      if (!Number.isFinite(geometry[scale]) || !Number.isFinite(geometry[amp])) continue;
+      geometry[scale] = Math.min(geometry[scale], WARP_SCALE_MAX);
+      const product = geometry[amp] * geometry[scale];
+      if (product > WARP_PRODUCT_MAX) geometry[amp] = WARP_PRODUCT_MAX / geometry[scale];
+    }
+
+    for (const [amp, freq] of [["foldStrengthA", "foldFrequencyA"], ["foldStrengthB", "foldFrequencyB"]]) {
+      if (!Number.isFinite(geometry[freq]) || !Number.isFinite(geometry[amp])) continue;
+      const product = geometry[amp] * geometry[freq];
+      if (product > FOLD_PRODUCT_MAX) geometry[amp] = FOLD_PRODUCT_MAX / geometry[freq];
+    }
+  }
+
   function applyGrammar(profile) {
     if (!profile?.identity || !profile?.geometry || !profile?.quality) {
       return profile;
@@ -602,6 +695,8 @@
     const baseSpecies = geometry.species;
 
     geometryTransforms[grammarIndex](geometry, geometryRng);
+    applySurface(geometry, geometryRng);
+    keepOrganic(geometry);
 
     // Rede de seguranca: nenhuma gramatica entrega cor abaixo do
     // piso, mesmo que uma transformacao futura esqueca disso.
@@ -650,6 +745,7 @@
     ...baseApi,
     version: VERSION,
     grammars: [...GRAMMARS],
+    surfaces: [...SURFACE_NAMES],
     createProfile,
     tuneQualityFromRuntime,
     resetIdentity: baseResetIdentity

@@ -10,7 +10,7 @@ test("home loads motion after the curated shader stack", () => {
   const html = read("index.html");
 
   const curation = html.indexOf("curation-v12.1.js");
-  const art = html.indexOf("art.js?v=10");
+  const art = html.indexOf("art.js?v=14");
   const motion = html.indexOf("motion-v12.2.js");
 
   assert.ok(curation >= 0);

@@ -174,7 +174,8 @@ const DISCRETE = [
   "balance",
   "energy",
   "framing",
-  "scale"
+  "scale",
+  "surface"
 ];
 
 function featuresOf(profile) {
@@ -195,6 +196,9 @@ function featuresOf(profile) {
     energy: archetypes.energy,
     framing: archetypes.framing,
     scale: archetypes.scale,
+    surface: geometry.surface,
+    warpProductA: geometry.warpA * geometry.warpScaleA,
+    warpProductB: geometry.warpB * geometry.warpScaleB,
 
     bgL: background.l,
     bgS: background.s,
@@ -314,6 +318,7 @@ test("every discrete family is actually reachable", () => {
   assert.equal(new Set(population.map(row => row.energy)).size, 4);
   assert.equal(new Set(population.map(row => row.framing)).size, 4);
   assert.equal(new Set(population.map(row => row.scale)).size, 4);
+  assert.equal(new Set(population.map(row => row.surface)).size, 5);
 });
 
 test("few pairs of pieces land close enough to read as the same artwork", () => {
@@ -362,33 +367,32 @@ test("few pairs of pieces land close enough to read as the same artwork", () => 
 });
 
 test("the art direction holds for every piece in the population", () => {
-  /* CORES FORTES EM TODAS AS VARIACOES.
+  /* DIRECAO V14: ORGANICO.
 
-     O piso subiu de 0,20 para 0,45. E o teste deixou de cobrar
-     amplitude no accentS: ele esta preso na faixa [0,74, 1,0] de
-     proposito, entao sua amplitude e no maximo 0,26 por
-     construcao — cobrar dispersao ali seria punir exatamente o
-     que foi pedido. O que o accent precisa garantir e piso e
-     variedade de MATIZ, e e isso que se cobra abaixo. */
+     A V13 cobrava saturacao >= 0,45 em todo tom e accent >= 0,70,
+     e o resultado eram fundos neon. Agora a cor fica sempre
+     presente (piso baixo, sem cinza absoluto), o fundo tem TETO de
+     saturacao, e o accent continua sendo o tom mais vivo. */
   let weakest = 1;
   for (const row of population) {
     for (const key of SATURATIONS) weakest = Math.min(weakest, row[key]);
   }
-  assert.ok(weakest >= 0.45, `peça com cor fraca: saturação ${weakest.toFixed(3)}`);
+  assert.ok(weakest >= 0.075, `peça cinza: saturação ${weakest.toFixed(3)}`);
+
+  const strongestBg = Math.max(...population.map(row => row.bgS));
+  assert.ok(strongestBg <= 0.58, `fundo neon: saturação ${strongestBg.toFixed(3)}`);
 
   const weakestAccent = Math.min(...population.map(row => row.accentS));
   assert.ok(
-    weakestAccent >= 0.70,
+    weakestAccent >= 0.28,
     `accent sem força: saturação ${weakestAccent.toFixed(3)}`
   );
 
-  /* Luminosidade do fundo: nenhum fundo pode subir ao ponto de
-     lavar a cor. Saturacao 0,50 num fundo com 0,88 de luz e
-     pastel, por mais alto que o piso de saturacao esteja. */
+  // Papel claro voltou a existir, mas sem chegar ao branco puro.
   const lightest = Math.max(...population.map(row => row.bgL));
-  assert.ok(lightest <= 0.82, `fundo lavado: luz ${lightest.toFixed(3)}`);
+  assert.ok(lightest <= 0.95, `fundo branco: luz ${lightest.toFixed(3)}`);
 
-  // Cor forte não pode virar uma cor só: matiz do fundo E do
+  // Cor não pode virar uma cor só: matiz do fundo E do
   // accent precisam percorrer o círculo inteiro.
   const bgSectors = new Set(population.map(row => Math.floor(row.bgH / 30)));
   const accentSectors = new Set(population.map(row => Math.floor(row.accentH / 30)));
@@ -425,4 +429,20 @@ test("the same seed still produces the same piece", () => {
     JSON.stringify(featuresOf(b))
   );
   assert.deepEqual([...a.geometry.masses], [...b.geometry.masses]);
+});
+
+test("no piece mixes high-frequency warp with high amplitude (the noisy look)", () => {
+  const worst = Math.max(
+    ...population.map(row => Math.max(row.warpProductA, row.warpProductB))
+  );
+  assert.ok(worst <= 0.4201, `warp de chuvisco: produto ${worst.toFixed(3)}`);
+});
+
+test("every page that reads the piece loads the same curated stack", () => {
+  for (const page of ["index.html", "lab/index.html", "work/index.html", "api/index.html", "notes/index.html", "contact/index.html"]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
+    const grammar = html.indexOf("grammar-v12.js");
+    const curation = html.indexOf("curation-v12.1.js");
+    assert.ok(grammar >= 0 && curation > grammar, `${page} sem curadoria depois da gramática`);
+  }
 });

@@ -415,42 +415,41 @@
      em vez de clarear todo mundo até o branco.
   ========================================================= */
 
-  /* Direcao de arte: SEMPRE colorido. O regime monocromatico saiu
-     e nenhum outro sorteia saturacao baixa. A variedade de cor
-     passa a morar no matiz, na relacao entre os tres tons e na
-     luminosidade do fundo, nao mais na opcao de nao ter cor. */
+  /* Direcao de arte V14: ORGANICO. A V13 pedia "sempre colorido" e
+     pisos de saturacao altos (0,46/0,52/0,74). O resultado na tela
+     eram fundos neon chapados (verde-limao, ciano, magenta) que
+     liam como tinta sintetica, nao como materia. Agora a paleta
+     imita pigmento natural: papel, terra, musgo, mineral, tinta.
+     Cor continua sempre presente (nenhum regime vira cinza puro),
+     mas a saturacao mora numa faixa de materia, e o accent e o
+     unico tom que pode ser vivo. A variedade passa a vir da
+     relacao de luz entre os tons e do matiz, nao do volume. */
   const PALETTE_REGIMES = [
-    "claro-pigmentado",
-    "escuro-profundo",
-    "alto-contraste",
-    "complementar",
-    "duotonico",
-    "saturado-quente",
-    "saturado-frio"
+    "papel",
+    "terra",
+    "noturno",
+    "mineral",
+    "aquarela",
+    "contraste",
+    "duotonico"
   ];
 
   const PALETTE_WEIGHTS = [
-    ["claro-pigmentado", 3],
-    ["escuro-profundo", 3],
-    ["alto-contraste", 2],
-    ["complementar", 3],
-    ["duotonico", 3],
-    ["saturado-quente", 2],
-    ["saturado-frio", 2]
+    ["papel", 4],
+    ["terra", 3],
+    ["noturno", 3],
+    ["mineral", 3],
+    ["aquarela", 3],
+    ["contraste", 2],
+    ["duotonico", 2]
   ];
 
-  /* Pisos de saturacao por papel. Nenhum regime desce daqui.
-
-     Subiram de 0,24/0,34/0,58 para 0,46/0,52/0,74. Mas piso de
-     saturacao sozinho nao da cor forte: saturacao 0,50 num fundo
-     com 0,88 de luz e pastel por construcao, porque sobra pouco
-     espaco entre a cor e o branco. Por isso a faixa de LUZ dos
-     fundos claros desceu junto, de 0,78-0,90 para 0,60-0,78 —
-     fundo colorido de verdade, nao tingido. */
+  // Pisos so para nao cair no cinza absoluto. Tetos vivem em
+  // pigmentCap, que depende do matiz.
   const SATURATION_FLOOR = {
-    background: 0.46,
-    line: 0.52,
-    accent: 0.74
+    background: 0.08,
+    line: 0.12,
+    accent: 0.30
   };
 
   // Luminância relativa da WCAG (sRGB linearizado), não a média
@@ -508,122 +507,147 @@
     return { h: tone.h, s: tone.s, l: lightness, rgb: best };
   }
 
+  /* Matiz natural: metade das pecas cai nas familias de pigmento
+     (terra, ocre, musgo, ardosia, rosa-argila) e a outra metade
+     continua livre no circulo, para que nenhum matiz fique
+     inalcancavel. */
+  const PIGMENT_HUES = [
+    [14, 30, 3],   // argila / terracota
+    [30, 48, 3],   // ocre / areia
+    [70, 110, 2],  // musgo / oliva
+    [140, 175, 1], // verde-mar
+    [195, 225, 2], // ardosia / azul-tinta
+    [330, 360, 1]  // rosa seco
+  ];
+
+  function naturalHue(random) {
+    if (random.chance(0.45)) {
+      return random.unit() * 360;
+    }
+
+    const entries = PIGMENT_HUES.map((range, index) => [index, range[2]]);
+    const range = PIGMENT_HUES[random.weighted(entries)];
+
+    return random.between(range[0], range[1]);
+  }
+
+  /* Teto de saturacao por matiz: verdes-limao, cianos e magentas
+     saturados sao os que mais leem como tela de LED. Terra e ocre
+     aguentam mais pigmento sem perder o carater de materia. */
+  function pigmentCap(hue, base) {
+    const h = ((hue % 360) + 360) % 360;
+    let factor = 1;
+
+    if (h >= 75 && h < 165) factor = 0.72;      // verdes
+    else if (h >= 165 && h < 200) factor = 0.66; // cianos
+    else if (h >= 270 && h < 330) factor = 0.70; // magentas
+    else if (h >= 10 && h < 50) factor = 1.08;   // terras
+
+    return Math.min(1, base * factor);
+  }
+
+  function tone(random, hue, sRange, lRange, dir) {
+    const h = ((hue % 360) + 360) % 360;
+    const s = pigmentCap(h, random.between(sRange[0], sRange[1]));
+    const result = { h, s, l: random.between(lRange[0], lRange[1]) };
+
+    if (dir) result.dir = dir;
+
+    return result;
+  }
+
   function buildRegimeTones(regime, random) {
-    const hue = random.unit() * 360;
+    const hue = naturalHue(random);
+    const accentShift = random.chance(0.5)
+      ? random.between(18, 48) * random.sign()
+      : random.between(140, 220);
 
-    if (regime === "escuro-profundo") {
-      const spread = random.between(12, 34);
+    if (regime === "terra") {
+      const earth = random.chance(0.75) ? random.between(10, 48) : hue;
 
       return {
-        background: { h: hue, s: random.between(0.58, 0.92), l: random.between(0.08, 0.20) },
-        line: { h: hue + spread, s: random.between(0.56, 0.90), l: random.between(0.48, 0.68), dir: 1 },
-        accent: { h: hue - spread, s: random.between(0.78, 1.0), l: random.between(0.54, 0.74), dir: 1 }
+        background: tone(random, earth, [0.26, 0.50], [0.56, 0.74]),
+        line: tone(random, earth + random.between(-14, 14), [0.30, 0.55], [0.12, 0.26], -1),
+        accent: tone(random, earth + accentShift, [0.42, 0.72], [0.30, 0.48], -1)
       };
     }
 
-    if (regime === "alto-contraste") {
-      const darkBase = random.chance(0.45);
-      const accentHue = hue + random.between(130, 230);
-
+    if (regime === "noturno") {
       return {
-        background: darkBase
-          ? { h: hue, s: random.between(0.60, 0.95), l: random.between(0.09, 0.18) }
-          : { h: hue, s: random.between(0.62, 0.95), l: random.between(0.60, 0.74) },
-        line: darkBase
-          ? { h: hue + random.between(-16, 16), s: random.between(0.55, 0.88), l: random.between(0.72, 0.88), dir: 1 }
-          : { h: hue + random.between(-16, 16), s: random.between(0.70, 0.98), l: random.between(0.14, 0.26), dir: -1 },
-        accent: {
-          h: accentHue,
-          s: random.between(0.84, 1.0),
-          l: random.between(0.42, 0.60),
-          dir: darkBase ? 1 : -1
-        }
+        background: tone(random, hue, [0.18, 0.46], [0.06, 0.14]),
+        line: tone(random, hue + random.between(-20, 20), [0.16, 0.42], [0.62, 0.80], 1),
+        accent: tone(random, hue + accentShift, [0.44, 0.76], [0.52, 0.68], 1)
       };
     }
 
-    if (regime === "complementar") {
+    if (regime === "mineral") {
+      return {
+        background: tone(random, hue, [0.18, 0.42], [0.18, 0.32]),
+        line: tone(random, hue + random.between(-24, 24), [0.12, 0.38], [0.66, 0.84], 1),
+        accent: tone(random, hue + accentShift, [0.40, 0.66], [0.54, 0.70], 1)
+      };
+    }
+
+    if (regime === "aquarela") {
+      return {
+        background: tone(random, hue, [0.24, 0.50], [0.74, 0.86]),
+        line: tone(random, hue + random.between(18, 60) * random.sign(), [0.28, 0.55], [0.20, 0.36], -1),
+        accent: tone(random, hue + accentShift, [0.46, 0.72], [0.40, 0.58], -1)
+      };
+    }
+
+    if (regime === "contraste") {
+      const dark = random.chance(0.5);
       const opposite = hue + random.between(150, 210);
-      const darkBase = random.chance(0.45);
 
       return {
-        background: darkBase
-          ? { h: hue, s: random.between(0.58, 0.92), l: random.between(0.11, 0.23) }
-          : { h: hue, s: random.between(0.56, 0.88), l: random.between(0.62, 0.76) },
-        line: {
-          h: hue + random.between(-12, 12),
-          s: random.between(0.58, 0.92),
-          l: darkBase ? random.between(0.58, 0.76) : random.between(0.18, 0.34),
-          dir: darkBase ? 1 : -1
-        },
-        accent: {
-          h: opposite,
-          s: random.between(0.84, 1.0),
-          l: random.between(0.44, 0.64),
-          dir: darkBase ? 1 : -1
-        }
+        background: dark
+          ? tone(random, hue, [0.14, 0.40], [0.07, 0.15])
+          : tone(random, hue, [0.12, 0.34], [0.84, 0.92]),
+        line: dark
+          ? tone(random, hue, [0.10, 0.30], [0.80, 0.92], 1)
+          : tone(random, hue, [0.20, 0.45], [0.08, 0.18], -1),
+        accent: tone(random, opposite, [0.58, 0.84], [0.44, 0.60], dark ? 1 : -1)
       };
     }
 
     if (regime === "duotonico") {
+      const darkLines = random.chance(0.55);
       const other = hue + random.between(100, 250);
-      const darkBase = random.chance(0.45);
 
       return {
-        background: darkBase
-          ? { h: hue, s: random.between(0.56, 0.90), l: random.between(0.13, 0.26) }
-          : { h: hue, s: random.between(0.54, 0.86), l: random.between(0.61, 0.76) },
-        line: {
-          h: hue,
-          s: random.between(0.56, 0.90),
-          l: darkBase ? random.between(0.58, 0.78) : random.between(0.17, 0.33),
-          dir: darkBase ? 1 : -1
-        },
-        accent: {
-          h: other,
-          s: random.between(0.82, 1.0),
-          l: random.between(0.44, 0.66),
-          dir: darkBase ? 1 : -1
-        }
+        background: tone(random, hue, [0.22, 0.46], [0.44, 0.60]),
+        line: darkLines
+          ? tone(random, hue, [0.24, 0.50], [0.10, 0.22], -1)
+          : tone(random, hue, [0.14, 0.36], [0.84, 0.94], 1),
+        accent: tone(random, other, [0.44, 0.72], darkLines ? [0.26, 0.40] : [0.70, 0.82], darkLines ? -1 : 1)
       };
     }
 
-    if (regime === "saturado-quente" || regime === "saturado-frio") {
-      const warm = regime === "saturado-quente";
-      const baseHue = warm
-        ? random.between(8, 60)
-        : random.between(180, 272);
-      const spread = random.between(14, 46);
-      const darkBase = random.chance(0.45);
-
-      return {
-        background: darkBase
-          ? { h: baseHue, s: random.between(0.64, 0.96), l: random.between(0.10, 0.22) }
-          : { h: baseHue, s: random.between(0.62, 0.94), l: random.between(0.60, 0.76) },
-        line: {
-          h: baseHue + spread,
-          s: random.between(0.62, 0.94),
-          l: darkBase ? random.between(0.56, 0.74) : random.between(0.17, 0.32),
-          dir: darkBase ? 1 : -1
-        },
-        accent: {
-          h: baseHue - spread,
-          s: random.between(0.86, 1.0),
-          l: random.between(0.44, 0.64),
-          dir: darkBase ? 1 : -1
-        }
-      };
-    }
-
-    // claro-pigmentado: o fundo claro do site, agora com pigmento de
-    // verdade. A luz desceu de 0,78-0,90 para 0,60-0,78: acima disso
-    // nao existe cor forte, so tinta diluida em branco.
-    const spread = random.between(12, 34);
-
+    // papel: o fundo claro do site, papel tingido, tinta escura.
     return {
-      background: { h: hue, s: random.between(0.56, 0.90), l: random.between(0.60, 0.78) },
-      line: { h: hue + spread, s: random.between(0.60, 0.92), l: random.between(0.18, 0.34), dir: -1 },
-      accent: { h: hue - spread, s: random.between(0.84, 1.0), l: random.between(0.30, 0.50), dir: -1 }
+      background: tone(random, hue, [0.10, 0.34], [0.86, 0.94]),
+      line: tone(random, random.chance(0.6) ? hue + random.between(-20, 20) : random.between(200, 235), [0.20, 0.50], [0.13, 0.28], -1),
+      accent: tone(random, hue + accentShift, [0.40, 0.70], [0.38, 0.55], -1)
     };
+  }
+
+  // Fundos de meio-tom (duotonico) podem nao ter espaco para 3:1
+  // no sentido sorteado. Ai a linha vira para o outro lado em vez
+  // de ficar ilegivel.
+  function enforceWithFlip(tone, backgroundRgb, target) {
+    const first = enforceContrast(tone, backgroundRgb, target, tone.dir);
+
+    if (contrastRatio(first.rgb, backgroundRgb) >= target) {
+      return first;
+    }
+
+    const flipped = enforceContrast(tone, backgroundRgb, target, -tone.dir);
+
+    return contrastRatio(flipped.rgb, backgroundRgb) >
+      contrastRatio(first.rgb, backgroundRgb)
+      ? flipped
+      : first;
   }
 
   function buildPalette(random) {
@@ -643,21 +667,11 @@
     );
 
     // A linha carrega a legibilidade da peça: piso WCAG 3:1.
-    const line = enforceContrast(
-      tones.line,
-      backgroundColor,
-      3,
-      tones.line.dir
-    );
+    const line = enforceWithFlip(tones.line, backgroundColor, 3);
 
     // O accent é a voz cromática, desenhado com opacidade baixa.
     // Piso menor, só para não sumir dentro do fundo.
-    const accent = enforceContrast(
-      tones.accent,
-      backgroundColor,
-      1.8,
-      tones.accent.dir
-    );
+    const accent = enforceWithFlip(tones.accent, backgroundColor, 1.8);
 
     const backgroundLuminance = relativeLuminance(backgroundColor);
 
