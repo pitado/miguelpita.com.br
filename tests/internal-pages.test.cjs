@@ -48,7 +48,7 @@ test("contact page exposes the canonical contact channels", () => {
 });
 
 test("internal pages reuse the procedural DNA theme", () => {
-  for (const file of ["api/index.html", "contact/index.html"]) {
+  for (const file of ["api/index.html", "contact/index.html", "notes/index.html"]) {
     const html = read(file);
 
     assert.match(html, /adaptive-profile\.js/);
@@ -57,4 +57,23 @@ test("internal pages reuse the procedural DNA theme", () => {
     assert.match(html, /grammar-v12\.js/);
     assert.match(html, /internal-theme\.js/);
   }
+});
+
+test("notes persistence is configured with Cloudflare D1", () => {
+  const wrangler = read("wrangler.jsonc");
+  const ignoredAssets = read(".assetsignore");
+
+  assert.match(wrangler, /"main": "worker\.js"/);
+  assert.match(wrangler, /"binding": "ASSETS"/);
+  assert.match(wrangler, /"binding": "NOTES_DB"/);
+  assert.match(wrangler, /"database_id": "[0-9a-f-]{36}"/);
+  // Sem run_worker_first: arquivos estáticos não passam pelo worker.
+  assert.doesNotMatch(wrangler, /run_worker_first/);
+  assert.match(ignoredAssets, /^worker\.js$/m);
+});
+
+test("notes editor talks to the notes API with the optional key", () => {
+  const js = read("notes/notes.js");
+  assert.match(js, /\/api\/notes\//);
+  assert.match(js, /X-Notes-Key/);
 });
