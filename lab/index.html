@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme-ready="false">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6f3ee">
+  <meta name="description" content="Experimentos e ferramentas pequenas de Miguel Pita.">
+  <title>Lab · Miguel Pita</title>
+  <link rel="stylesheet" href="../internal.css?v=1">
+  <link rel="stylesheet" href="../pages.css?v=1">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Voltar para a página inicial">
+        <span class="brand-mark" aria-hidden="true"></span>
+        Miguel Pita
+      </a>
+
+      <nav class="topnav" aria-label="Navegação interna">
+        <a href="/">Home</a>
+        <a href="/lab" aria-current="page">Lab</a>
+        <a href="/work">Work</a>
+        <a href="/api">API</a>
+        <a href="/contact">Contato</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="eyebrow">Lab / experimentos</div>
+      <h1>Coisas pequenas que eu construo para testar ideias.</h1>
+      <p>
+        Ferramentas que uso no dia a dia e experimentos que rodam neste próprio
+        site, na borda da Cloudflare. Alguns ficam, outros viram projeto, outros somem.
+      </p>
+
+      <div class="meta-row">
+        <span class="pill live">2 no ar</span>
+        <span class="pill">Cloudflare Workers · D1</span>
+        <span class="pill">WebGL</span>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="ar-title">
+      <div class="section-head">
+        <h2 id="ar-title">No ar</h2>
+        <p>Funcionando agora em miguelpita.com.br.</p>
+      </div>
+
+      <div class="project-list two">
+        <article class="project panel" id="notes">
+          <div class="project-head">
+            <div>
+              <small>ferramenta · texto</small>
+              <h3>Notes</h3>
+            </div>
+            <span class="pill live">no ar</span>
+          </div>
+          <p>
+            Bloco de notas no estilo Dontpad: qualquer endereço
+            <code>/notes/um-nome</code> vira uma nota que salva sozinha enquanto
+            você digita. Guardado no Cloudflare D1, com senha opcional.
+          </p>
+          <ul class="stack" aria-label="Stack">
+            <li>Workers</li>
+            <li>D1</li>
+          </ul>
+          <form class="notes-jump" id="notesJump">
+            <label class="sr-only" for="notesSlug">Nome da nota</label>
+            <span class="notes-prefix" aria-hidden="true">/notes/</span>
+            <input id="notesSlug" name="slug" type="text" autocomplete="off"
+              spellcheck="false" placeholder="ideias" maxlength="48">
+            <button class="action-button" type="submit">abrir</button>
+          </form>
+        </article>
+
+        <article class="project panel" id="dna">
+          <div class="project-head">
+            <div>
+              <small>arte generativa · WebGL</small>
+              <h3>DNA da home</h3>
+            </div>
+            <span class="pill live">no ar</span>
+          </div>
+          <p>
+            A arte da página inicial é única para cada aparelho: um shader WebGL
+            montado a partir de uma semente guardada no seu navegador, que sorteia
+            família, espécie e arquétipos. Esta é a sua peça:
+          </p>
+          <dl class="dna-traits" id="dnaTraits">
+            <div><dt>família</dt><dd data-trait="family">…</dd></div>
+            <div><dt>espécie</dt><dd data-trait="species">…</dd></div>
+            <div><dt>energia</dt><dd data-trait="energy">…</dd></div>
+            <div><dt>ordem</dt><dd data-trait="order">…</dd></div>
+            <div><dt>densidade</dt><dd data-trait="density">…</dd></div>
+            <div><dt>gramática</dt><dd data-grammar>…</dd></div>
+          </dl>
+          <div class="project-links">
+            <a class="action-button" href="/">ver na home</a>
+            <button class="action-button" type="button" id="dnaReroll">sortear outra peça</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="ideias-title">
+      <div class="section-head">
+        <h2 id="ideias-title">Na bancada</h2>
+        <p>Ideias para os próximos experimentos, usando a mesma infraestrutura do site.</p>
+      </div>
+
+      <div class="project-list three">
+        <article class="project panel idea">
+          <div class="project-head">
+            <div>
+              <small>links</small>
+              <h3>Encurtador</h3>
+            </div>
+            <span class="pill">ideia</span>
+          </div>
+          <p>Links curtos em <code>miguelpita.com.br/s/…</code>, com contagem de cliques.</p>
+        </article>
+
+        <article class="project panel idea">
+          <div class="project-head">
+            <div>
+              <small>código</small>
+              <h3>Paste</h3>
+            </div>
+            <span class="pill">ideia</span>
+          </div>
+          <p>Pastebin de código com destaque de sintaxe, usando o mesmo D1 do Notes.</p>
+        </article>
+
+        <article class="project panel idea">
+          <div class="project-head">
+            <div>
+              <small>monitoramento</small>
+              <h3>Status</h3>
+            </div>
+            <span class="pill">ideia</span>
+          </div>
+          <p>Uma página que verifica o <code>/api/health</code> do Pitou e do Receitando e mostra se estão no ar.</p>
+        </article>
+      </div>
+    </section>
+
+    <div class="footer-note">BR // 2026 // BUILDING THINGS</div>
+  </main>
+
+  <script src="../adaptive-profile.js?v=10"></script>
+  <script src="../topology-v11.js?v=11"></script>
+  <script src="../presence-v11.1.js?v=11.1"></script>
+  <script src="../grammar-v12.js?v=12"></script>
+  <script src="../internal-theme.js?v=1"></script>
+  <script src="./lab.js?v=1"></script>
+</body>
+</html>
