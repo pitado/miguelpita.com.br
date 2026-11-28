@@ -442,7 +442,8 @@ test("no piece mixes high-frequency warp with high amplitude (the noisy look)", 
 });
 
 test("every page that reads the piece loads the same curated stack", () => {
-  for (const page of ["index.html", "lab/index.html", "work/index.html", "api/index.html", "notes/index.html", "contact/index.html"]) {
+  // As outras páginas internas são texto puro e não leem a peça.
+  for (const page of ["index.html", "lab/index.html"]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const grammar = html.indexOf("grammar-v12.js");
     const curation = html.indexOf("curation-v12.1.js");

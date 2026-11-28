@@ -971,7 +971,7 @@
 
      createProfile() agora avança o gerador a cada chamada (é o que
      permite à curadoria rejeitar e re-sortear). Mas art.js, motion
-     e internal-theme precisam ver A MESMA peça. getProfile() é o
+     e o /lab precisam ver A MESMA peça. getProfile() é o
      acessador memoizado que todos eles usam; resolve
      window.MPAdaptiveArt.createProfile na hora da chamada, então
      sempre pega o topo da pilha de camadas carregada.
