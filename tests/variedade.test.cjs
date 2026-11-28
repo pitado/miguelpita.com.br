@@ -176,7 +176,7 @@ const DISCRETE = [
   "framing",
   "scale",
   "surface",
-  "styleName"
+  "dotGrid"
 ];
 
 function featuresOf(profile) {
@@ -198,7 +198,7 @@ function featuresOf(profile) {
     framing: archetypes.framing,
     scale: archetypes.scale,
     surface: geometry.surface,
-    styleName: geometry.styleName,
+    dotGrid: geometry.dotGrid,
     warpProductA: geometry.warpA * geometry.warpScaleA,
     warpProductB: geometry.warpB * geometry.warpScaleB,
 
@@ -321,7 +321,7 @@ test("every discrete family is actually reachable", () => {
   assert.equal(new Set(population.map(row => row.framing)).size, 4);
   assert.equal(new Set(population.map(row => row.scale)).size, 4);
   assert.equal(new Set(population.map(row => row.surface)).size, 5);
-  assert.equal(new Set(population.map(row => row.styleName)).size, 6);
+  assert.equal(new Set(population.map(row => row.dotGrid)).size, 2);
 });
 
 test("few pairs of pieces land close enough to read as the same artwork", () => {
