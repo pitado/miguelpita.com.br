@@ -1,8 +1,21 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "miguelpita-com-br",
+  "main": "worker.js",
   "compatibility_date": "2026-08-21",
+  // Arquivos estáticos continuam servidos direto pelos assets.
+  // O worker só roda quando nenhum arquivo existe no caminho
+  // (ex.: /notes/minha-nota e /api/notes/*).
   "assets": {
-    "directory": "."
-  }
+    "directory": ".",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "NOTES_DB",
+      "database_name": "miguelpita-notes",
+      "database_id": "31e085e3-2a34-4e4e-93b9-ff8e2bdde439",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
