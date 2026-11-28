@@ -6,44 +6,40 @@ html, body { height: 100%; }
   display: flex;
   flex-direction: column;
   height: 100%;
-  max-width: none;
-  padding: 0;
+  padding: 8px;
+  gap: 6px;
 }
 
 .notes-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  font-size: 15px;
+  gap: 4px 12px;
+  font-size: 16px;
 }
 
-.notes-bar .name { color: var(--fg); font-weight: 600; text-decoration: none; }
+.notes-bar .name { font-weight: bold; color: #000; text-decoration: none; }
 
 .note-route { display: flex; align-items: center; gap: 2px; margin-right: auto; }
-.note-route span { color: var(--muted); }
-.note-route input { width: 9em; padding: 2px 6px; }
+.note-route input { width: 10em; }
 
-.save-state { color: var(--muted); }
+.save-state { color: #555; font-style: italic; }
 
-.note-lock { padding: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.note-lock { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 .note-body {
   flex: 1;
   width: 100%;
-  border: 0;
-  outline: none;
   resize: none;
-  padding: 16px;
-  background: var(--bg);
-  font: 16px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 6px;
+  border: 2px inset #c0c0c0;
+  background: #fff;
+  color: #000;
+  font-size: 15px;
+  line-height: 1.4;
 }
-
-.note-body:disabled { opacity: 0.6; }
 
 @media (max-width: 420px) {
   .notes-bar .name { display: none; }
-  .note-route input { width: 7.5em; }
+  .note-route input { width: 8em; }
 }
