@@ -4,9 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f6f3ee">
-  <meta name="description" content="APIs e serviços construídos por Miguel Pita.">
+  <meta name="description" content="APIs dos projetos de Miguel Pita: Pitou, Receitando e AcertÔ.">
   <title>API · Miguel Pita</title>
   <link rel="stylesheet" href="../internal.css?v=1">
+  <link rel="stylesheet" href="./api.css?v=1">
 </head>
 <body>
   <main class="shell">
@@ -33,20 +34,291 @@
       </p>
 
       <div class="meta-row">
-        <span class="pill live">produção</span>
+        <span class="pill live">3 APIs em produção</span>
         <span class="pill">Cloudflare Workers</span>
-        <span class="pill">D1</span>
+        <span class="pill">Neon · D1 · R2</span>
         <span class="pill">gramática <span data-grammar style="margin-left:4px">dna</span></span>
       </div>
     </section>
 
-    <section class="section" aria-labelledby="receitando-title">
+    <nav class="api-index" aria-label="APIs nesta página">
+      <a class="link-card panel" href="#pitou">
+        <div>
+          <small>entregas · 31 endpoints</small>
+          <strong>Pitou</strong>
+        </div>
+        <span>Pedidos, entregadores com GPS, acompanhamento do cliente e cashback.</span>
+        <em>pitou.com.br/api</em>
+      </a>
+      <a class="link-card panel" href="#receitando">
+        <div>
+          <small>receitas · 39 endpoints</small>
+          <strong>Receitando</strong>
+        </div>
+        <span>Catálogo, matching por ingredientes, despensa, comunidade e salas ao vivo.</span>
+        <em>api.receitando.miguelpita.com.br</em>
+      </a>
+      <a class="link-card panel" href="#acerto">
+        <div>
+          <small>finanças · 16 endpoints</small>
+          <strong>AcertÔ</strong>
+        </div>
+        <span>Grupos, despesas divididas e convites entre amigos.</span>
+        <em>acerto.site/api</em>
+      </a>
+    </nav>
+
+    <!-- Pitou -->
+    <section class="section api-block" id="pitou" aria-labelledby="pitou-title">
+      <div class="section-head">
+        <h2 id="pitou-title">Pitou API</h2>
+        <p>
+          Backend do Pitou, a plataforma de entregas: estabelecimento, motoboy e
+          consumidor no mesmo fluxo, com mapa em tempo real.
+        </p>
+      </div>
+
+      <div class="meta-row">
+        <span class="pill live">produção</span>
+        <span class="pill">Next.js 15 · OpenNext</span>
+        <span class="pill">Neon PostgreSQL</span>
+        <span class="pill">MapLibre · Mapbox</span>
+      </div>
+
+      <div class="base-url panel">
+        <code id="pitouBaseUrl">https://pitou.com.br</code>
+        <button class="copy-button" type="button" data-copy="#pitouBaseUrl">copiar base URL</button>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Público<span>sem login</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/health</code>
+            <p>Healthcheck do Worker e da conexão com o Neon.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/maps/config</code>
+            <p>Informa se a rota e a previsão de chegada pelo Mapbox estão ativas.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/auth/signup</code>
+            <p>Informa se o cadastro de estabelecimentos exige código de convite.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Conta do estabelecimento<span>e-mail e senha, sessão em cookie httpOnly</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/signup</code>
+            <p>Cria o estabelecimento e o usuário dono, e já inicia a sessão.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/login</code>
+            <p>Autentica com e-mail e senha (limite de 8 falhas em 15 minutos).</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/auth/me</code>
+            <p>Retorna o usuário e o estabelecimento da sessão.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/logout</code>
+            <p>Encerra a sessão.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Painel<span>sessão do estabelecimento, só vê os próprios dados</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/painel</code>
+            <p>Resumo do painel: pedidos ativos, entregadores, plano e configurações.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/painel/orders</code>
+            <p>Cria um pedido com cliente, telefone, endereço, valor e cashback usado.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/painel/orders/:id</code>
+            <p>Linha do tempo de atualizações de um pedido.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">PATCH</span>
+            <code>/api/painel/orders/:id</code>
+            <p>Ações <code>assign</code>, <code>status</code> e <code>edit</code>: atribui entregador, avança ou cancela, edita dados.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/painel/history</code>
+            <p>Entregas concluídas e canceladas, com filtros <code>from</code>, <code>to</code>, <code>status</code>, <code>courier</code>, <code>q</code> e <code>page</code>.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/painel/customers</code>
+            <p>Clientes e saldos de cashback, ou busca de um cliente por <code>phone</code>.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/painel/couriers</code>
+            <p>Cadastra um entregador e gera o link de acesso dele.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">PATCH</span>
+            <code>/api/painel/couriers/:id</code>
+            <p>Ações <code>edit</code>, <code>new_link</code>, <code>revoke_link</code>, <code>activate</code> e <code>deactivate</code>.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/painel/menu</code>
+            <p>Itens do cardápio digital.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/painel/menu</code>
+            <p>Adiciona um item ao cardápio.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">PATCH</span>
+            <code>/api/painel/menu/:id</code>
+            <p>Edita um item do cardápio.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method danger">DELETE</span>
+            <code>/api/painel/menu/:id</code>
+            <p>Remove um item do cardápio.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">PATCH</span>
+            <code>/api/painel/settings</code>
+            <p>Dados do estabelecimento, ponto de saída, cardápio, cashback e entregadores extras.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Links de acesso<span>token no link, sem conta</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/courier/:token</code>
+            <p>Entregas atribuídas ao entregador e o total entregue no dia.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/courier/:token</code>
+            <p>Ações <code>status</code> (avança a etapa) e <code>location</code> (envia o GPS).</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/tracking/:token</code>
+            <p>Acompanhamento do cliente: status, entregador no mapa, cashback. Vale por 7 dias.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/tracking/:token</code>
+            <p>Ações <code>ready</code> (pronto para receber) e <code>destination</code> (confirma o ponto no mapa).</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/maps/route</code>
+            <p>Rota, distância e previsão de chegada de um pedido pelo Mapbox, a partir do token de acompanhamento.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Demonstração<span>ambiente fictício, token Bearer</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/demo</code>
+            <p><code>start</code> cria um ambiente de teste; <code>order</code> e <code>courier</code> criam pedidos e entregadores nele.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/demo</code>
+            <p>Pedidos e entregadores do ambiente de demonstração.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/demo/courier/:token</code>
+            <p>Visão do entregador no ambiente de demonstração.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/demo/courier/:token</code>
+            <p>Avança etapas e envia posição simulada.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/demo/tracking/:token</code>
+            <p>Visão do cliente no ambiente de demonstração.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/demo/tracking/:token</code>
+            <p>Confirmações do cliente no ambiente de demonstração.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="api-note panel">
+        Toda escrita exige a mesma origem do site (<code>Origin</code>), então a API
+        é pensada para o próprio app, não para chamadas de terceiros. Tokens de
+        entregador e de cliente ficam só como hash no banco.
+      </div>
+
+      <div class="code-box panel" style="margin-top:12px">
+        <button class="copy-button" type="button" data-copy="#pitouCurl">copiar curl</button>
+        <pre><code id="pitouCurl">curl https://pitou.com.br/api/health</code></pre>
+      </div>
+
+      <div class="link-grid">
+        <a class="link-card panel" href="https://pitou.com.br" target="_blank" rel="noreferrer">
+          <div>
+            <small>produção</small>
+            <strong>pitou.com.br</strong>
+          </div>
+          <span>Página do produto, painel e demonstração sem cadastro.</span>
+        </a>
+        <a class="link-card panel" href="https://github.com/pitado/pitou" target="_blank" rel="noreferrer">
+          <div>
+            <small>código</small>
+            <strong>GitHub</strong>
+          </div>
+          <span>App Next.js, rotas da API, esquema do banco e testes de fumaça.</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Receitando -->
+    <section class="section api-block" id="receitando" aria-labelledby="receitando-title">
       <div class="section-head">
         <h2 id="receitando-title">Receitando API</h2>
         <p>
           API de produção do Receitando: receitas, ingredientes, matching por
-          compatibilidade e autenticação.
+          compatibilidade, despensa, comunidade e autenticação.
         </p>
+      </div>
+
+      <div class="meta-row">
+        <span class="pill live">produção</span>
+        <span class="pill">Cloudflare Workers</span>
+        <span class="pill">D1 · R2</span>
+        <span class="pill">Durable Objects</span>
       </div>
 
       <div class="base-url panel">
@@ -54,76 +326,242 @@
         <button class="copy-button" type="button" data-copy="#baseUrl">copiar base URL</button>
       </div>
 
-      <div class="endpoint-list panel" style="margin-top:12px">
-        <div class="endpoint">
-          <span class="method">GET</span>
-          <code>/api/health</code>
-          <p>Healthcheck do Worker da API.</p>
-        </div>
-        <div class="endpoint">
-          <span class="method">GET</span>
-          <code>/api/ingredients</code>
-          <p>Lista o catálogo de ingredientes disponíveis no sistema.</p>
-        </div>
-        <div class="endpoint">
-          <span class="method">GET</span>
-          <code>/api/recipes</code>
-          <p>Lista as receitas cadastradas.</p>
-        </div>
-        <div class="endpoint">
-          <span class="method">GET</span>
-          <code>/api/recipes/slug/:slug</code>
-          <p>Busca os detalhes de uma receita pelo slug.</p>
-        </div>
-        <div class="endpoint">
-          <span class="method">POST</span>
-          <code>/api/recipes/match</code>
-          <p>Compara ingredientes disponíveis e calcula compatibilidade com receitas.</p>
-        </div>
-        <div class="endpoint">
-          <span class="method">POST</span>
-          <code>/api/auth/register</code>
-          <p>Cria uma conta e inicia a sessão.</p>
-        </div>
-        <div class="endpoint">
-          <span class="method">POST</span>
-          <code>/api/auth/login</code>
-          <p>Autentica um usuário.</p>
-        </div>
-        <div class="endpoint">
-          <span class="method">GET</span>
-          <code>/api/auth/me</code>
-          <p>Retorna o usuário da sessão atual.</p>
-        </div>
-        <div class="endpoint">
-          <span class="method">POST</span>
-          <code>/api/auth/logout</code>
-          <p>Encerra a sessão autenticada.</p>
+      <div class="endpoint-group">
+        <div class="group-label">Catálogo<span>público</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/health</code>
+            <p>Healthcheck do Worker da API.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/home-feed</code>
+            <p>Destaques da página inicial.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/v2/recipes</code>
+            <p>Busca paginada com <code>q</code>, <code>source</code>, <code>mealType</code>, <code>difficulty</code>, <code>maxPrepMinutes</code>, <code>sort</code>, <code>limit</code> e <code>offset</code>.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/recipes</code>
+            <p>Lista as receitas cadastradas.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/recipes/:slug</code>
+            <p>Detalhes de uma receita pelo slug.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/ingredients</code>
+            <p>Catálogo de ingredientes.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/sources</code>
+            <p>Fontes das receitas.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/recipe-references</code>
+            <p>Referências externas de receitas, com <code>q</code> e <code>source</code>.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/recipes/match</code>
+            <p>Compara ingredientes disponíveis e ordena as receitas por compatibilidade.</p>
+          </div>
         </div>
       </div>
-    </section>
 
-    <section class="section" aria-labelledby="example-title">
-      <div class="section-head">
-        <h2 id="example-title">Matching</h2>
-        <p>
-          O núcleo da ideia: informar o que você tem em casa e receber as receitas
-          ordenadas pela compatibilidade.
-        </p>
+      <div class="endpoint-group">
+        <div class="group-label">Conta<span>sessão em cookie</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/register</code>
+            <p>Cria uma conta e inicia a sessão.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/login</code>
+            <p>Autentica um usuário.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/auth/me</code>
+            <p>Retorna o usuário da sessão atual.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">PATCH</span>
+            <code>/api/auth/me</code>
+            <p>Atualiza o perfil.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/logout</code>
+            <p>Encerra a sessão.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/forgot-password</code>
+            <p>Envia um código de recuperação por e-mail.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/verify-reset-code</code>
+            <p>Confere o código de recuperação.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/reset-password</code>
+            <p>Define a nova senha.</p>
+          </div>
+        </div>
       </div>
 
-      <div class="code-box panel">
+      <div class="endpoint-group">
+        <div class="group-label">Despensa e favoritos<span>usuário logado</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/pantry</code>
+            <p>Ingredientes da despensa do usuário.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/pantry</code>
+            <p>Adiciona ingrediente à despensa.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method danger">DELETE</span>
+            <code>/api/pantry/:id</code>
+            <p>Remove ingrediente da despensa.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/recipes/match/pantry</code>
+            <p>Matching usando a despensa salva.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/favorites</code>
+            <p>Receitas favoritas.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/favorites</code>
+            <p>Favorita uma receita.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method danger">DELETE</span>
+            <code>/api/favorites/:id</code>
+            <p>Remove dos favoritos.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/recipes/:id/adapt</code>
+            <p>Adapta uma receita (substituições e porções).</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Comunidade<span>leitura pública, escrita com login</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/recipes/:id/social</code>
+            <p>Votos e resumo social de uma receita.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">PUT</span>
+            <code>/api/recipes/:id/vote</code>
+            <p>Registra ou troca o voto.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method danger">DELETE</span>
+            <code>/api/recipes/:id/vote</code>
+            <p>Remove o voto.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/recipes/:id/comments</code>
+            <p>Comentários da receita.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/recipes/:id/comments</code>
+            <p>Publica um comentário.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">PATCH</span>
+            <code>/api/recipe-comments/:id</code>
+            <p>Edita um comentário próprio.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method danger">DELETE</span>
+            <code>/api/recipe-comments/:id</code>
+            <p>Apaga um comentário próprio.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/recipe-submissions</code>
+            <p>Envia uma receita para moderação.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/recipe-submission-images/:key</code>
+            <p>Imagem de uma receita enviada (R2).</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Moderação<span>somente administradores</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/admin/recipe-submissions</code>
+            <p>Fila de receitas enviadas.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">PATCH</span>
+            <code>/api/admin/recipe-submissions/:id</code>
+            <p>Aprova ou rejeita uma receita.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Cozinhar junto<span>Durable Objects</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/v2/cooking-rooms</code>
+            <p>Cria uma sala ao vivo para cozinhar uma receita passo a passo.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/v2/cooking-rooms/:id</code>
+            <p>Estado atual da sala.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/v2/cooking-rooms/:id/ws</code>
+            <p>Conexão WebSocket para sincronizar a sala em tempo real.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="code-box panel" style="margin-top:12px">
         <button class="copy-button" type="button" data-copy="#curlExample">copiar curl</button>
         <pre><code id="curlExample">curl -X POST https://api.receitando.miguelpita.com.br/api/recipes/match \
   -H "Content-Type: application/json" \
   -d '{"ingredients":["ovo","banana","farinha de trigo","leite"]}'</code></pre>
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="links-title">
-      <div class="section-head">
-        <h2 id="links-title">Abrir projeto</h2>
-        <p>Produção e código-fonte do Receitando.</p>
       </div>
 
       <div class="link-grid">
@@ -134,13 +572,173 @@
           </div>
           <span>Aplicação publicada em Cloudflare.</span>
         </a>
-
         <a class="link-card panel" href="https://github.com/pitado/receitando" target="_blank" rel="noreferrer">
           <div>
             <small>código</small>
             <strong>GitHub</strong>
           </div>
-          <span>Frontend, API Worker, D1 e automações de deploy.</span>
+          <span>Frontend, API Worker, banco e automações de deploy.</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- AcertÔ -->
+    <section class="section api-block" id="acerto" aria-labelledby="acerto-title">
+      <div class="section-head">
+        <h2 id="acerto-title">AcertÔ API</h2>
+        <p>
+          A conta vai, a amizade fica: grupos para dividir despesas entre amigos,
+          com convites e histórico de atividade.
+        </p>
+      </div>
+
+      <div class="meta-row">
+        <span class="pill live">produção</span>
+        <span class="pill">Next.js</span>
+      </div>
+
+      <div class="base-url panel">
+        <code id="acertoBaseUrl">https://www.acerto.site</code>
+        <button class="copy-button" type="button" data-copy="#acertoBaseUrl">copiar base URL</button>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Conta<span></span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/register</code>
+            <p>Cria uma conta.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/auth/login</code>
+            <p>Autentica um usuário.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Grupos e despesas<span>usuário logado</span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/groups</code>
+            <p>Grupos do usuário.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/groups</code>
+            <p>Cria um grupo.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/groups/:groupId/members</code>
+            <p>Membros do grupo.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/groups/:groupId/expenses</code>
+            <p>Despesas do grupo.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/groups/:groupId/expenses</code>
+            <p>Lança uma despesa e divide entre os membros.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">PATCH</span>
+            <code>/api/expenses/:expenseId</code>
+            <p>Edita uma despesa.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method danger">DELETE</span>
+            <code>/api/expenses/:expenseId</code>
+            <p>Remove uma despesa.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/groups/:groupId/activity</code>
+            <p>Atividade recente do grupo.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/activity</code>
+            <p>Atividade recente de todos os grupos.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="endpoint-group">
+        <div class="group-label">Convites<span></span></div>
+        <div class="endpoint-list panel">
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/invites</code>
+            <p>Convites pendentes.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/invites</code>
+            <p>Convida alguém para um grupo.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method">GET</span>
+            <code>/api/invites/:token</code>
+            <p>Detalhes de um convite.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/invites/:token/accept</code>
+            <p>Aceita o convite.</p>
+          </div>
+          <div class="endpoint">
+            <span class="method write">POST</span>
+            <code>/api/invites/:token/decline</code>
+            <p>Recusa o convite.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="link-grid">
+        <a class="link-card panel" href="https://www.acerto.site" target="_blank" rel="noreferrer">
+          <div>
+            <small>produção</small>
+            <strong>acerto.site</strong>
+          </div>
+          <span>Aplicação publicada.</span>
+        </a>
+        <a class="link-card panel" href="https://github.com/pitado/acertosite2" target="_blank" rel="noreferrer">
+          <div>
+            <small>código</small>
+            <strong>GitHub</strong>
+          </div>
+          <span>App Next.js com as rotas da API.</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Estudos -->
+    <section class="section api-block" id="estudos" aria-labelledby="estudos-title">
+      <div class="section-head">
+        <h2 id="estudos-title">Estudos</h2>
+        <p>APIs REST feitas para aprender e para trabalhos da faculdade. Só o código, sem produção.</p>
+      </div>
+
+      <div class="link-grid">
+        <a class="link-card panel" href="https://github.com/pitado/re.conecta" target="_blank" rel="noreferrer">
+          <div>
+            <small>Java · Spring Boot</small>
+            <strong>re.conecta</strong>
+          </div>
+          <span>Doações de eletrônicos: usuários, equipamentos e doações.</span>
+        </a>
+        <a class="link-card panel" href="https://github.com/pitado/jogoteca" target="_blank" rel="noreferrer">
+          <div>
+            <small>Java · Spring Boot</small>
+            <strong>Jogoteca</strong>
+          </div>
+          <span>CRUD de jogos.</span>
         </a>
       </div>
     </section>

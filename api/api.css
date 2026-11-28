@@ -1,0 +1,104 @@
+/* Componentes próprios da página de APIs. O tema base fica em internal.css. */
+
+.api-index {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.api-index .link-card {
+  min-height: 132px;
+}
+
+.api-index .link-card em {
+  margin-top: 10px;
+  color: color-mix(in srgb, var(--page-accent) 74%, #111);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  font-style: normal;
+}
+
+.api-block {
+  scroll-margin-top: 24px;
+}
+
+.api-block .meta-row {
+  margin: 0 0 12px;
+}
+
+.endpoint-group {
+  margin-top: 22px;
+}
+
+.endpoint-group:first-of-type {
+  margin-top: 12px;
+}
+
+.group-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 4px 8px;
+  color: rgba(30, 32, 34, .7);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.group-label span {
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: none;
+}
+
+.method.write {
+  background: color-mix(in srgb, var(--page-accent) 14%, rgba(255,255,255,.34));
+}
+
+.method.danger {
+  color: #6b2a22;
+  background: rgba(176, 82, 64, .12);
+}
+
+.endpoint p code {
+  font-size: 10px;
+}
+
+.api-note {
+  margin-top: 12px;
+  padding: 14px 18px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.api-note code {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+}
+
+.api-block .link-grid {
+  margin-top: 12px;
+}
+
+.api-block .link-card {
+  min-height: 112px;
+}
+
+@media (max-width: 720px) {
+  .api-index {
+    grid-template-columns: 1fr;
+  }
+
+  .group-label {
+    display: block;
+  }
+
+  .group-label span {
+    display: block;
+    margin-top: 4px;
+  }
+}
