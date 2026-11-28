@@ -1,53 +1,67 @@
-/* Home no estilo das páginas internas (internal.css): página antiga,
-   com a arte generativa emoldurada como a "imagem" da página. */
+/* Home: capa de homepage dos anos 90. A arte pontilhada ocupa a tela
+   inteira em preto e branco puro e o nome fica numa caixa no meio. */
 
-.moldura {
-  margin: 0 0 4px;
-}
-
-/* Borda funda, como uma imagem embutida nos anos 90. */
-.stage {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
+html, body.capa {
+  height: 100%;
   overflow: hidden;
-  border: 2px inset #c0c0c0;
   background: #fff;
 }
 
-@media (max-width: 600px) {
-  .stage {
-    aspect-ratio: 3 / 4;
-    max-height: 72vh;
-  }
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #fff;
 }
 
+/* A cor de cada peça vira preto e branco chapado, como xerox. */
 #webgl {
   position: absolute;
   inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+  filter: grayscale(1) contrast(6) brightness(1.1);
   user-select: none;
   -webkit-user-select: none;
-  /* Só dentro da moldura o toque mexe na arte; fora dela a página rola. */
   touch-action: none;
 }
 
-.moldura figcaption {
-  margin-top: 4px;
-  color: #555;
-  font-size: 0.85em;
-  font-style: italic;
+.cartao {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 14px 18px;
+  background: #fff;
+  color: #000;
+  border: 3px double #000;
+  text-align: center;
 }
+
+.cartao h1 {
+  margin: 0 0 4px;
+  font-size: 26px;
+}
+
+.cartao p {
+  margin: 4px 0 0;
+  font-size: 0.85em;
+}
+
+.cartao a.dna,
+.cartao a.dna:visited {
+  color: #555;
+  text-decoration: none;
+}
+
+.cartao a.dna:hover { text-decoration: underline; }
 
 .webgl-fallback {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  text-align: center;
-  color: #555;
   background: #fff;
 }
