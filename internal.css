@@ -1,5 +1,7 @@
 /* Páginas internas: cara de site antigo, do jeito que a web era. */
 
+* { box-sizing: border-box; }
+
 body {
   margin: 0;
   background: #fff;
@@ -50,6 +52,9 @@ h3 { font-size: 1.1rem; margin: 20px 0 4px; }
 p { margin: 0 0 12px; }
 
 .muted { color: #555; }
+
+.project p { margin: 0 0 4px; }
+.project h3 { margin-bottom: 2px; }
 
 ul { padding-left: 24px; margin: 0 0 12px; }
 li { margin: 3px 0; }
