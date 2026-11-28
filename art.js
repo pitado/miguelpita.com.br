@@ -24,6 +24,12 @@
     return;
   }
 
+  // V17: a arte pode viver numa moldura, não só na tela cheia.
+  const viewWidth = () =>
+    Math.max(1, canvas.clientWidth || window.innerWidth);
+  const viewHeight = () =>
+    Math.max(1, canvas.clientHeight || window.innerHeight);
+
   if (!window.MPAdaptiveArt) {
     console.error(
       "adaptive-profile.js V10 não carregou."
@@ -2520,11 +2526,15 @@
   let pointerTimer =
     null;
 
+  // Coordenadas relativas ao canvas: a arte pode estar numa
+  // moldura no meio da página, não só em tela cheia.
   function pointerTo(event) {
-    pointer.targetX =
-      event.clientX / Math.max(1, window.innerWidth);
-    pointer.targetY =
-      1 - event.clientY / Math.max(1, window.innerHeight);
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / Math.max(1, rect.width);
+    const y = (event.clientY - rect.top) / Math.max(1, rect.height);
+    pointer.targetX = x;
+    pointer.targetY = 1 - y;
+    return x >= 0 && x <= 1 && y >= 0 && y <= 1;
   }
 
   function releasePointer() {
@@ -2535,7 +2545,10 @@
   window.addEventListener(
     "pointermove",
     event => {
-      pointerTo(event);
+      if (!pointerTo(event)) {
+        releasePointer();
+        return;
+      }
       pointer.targetStrength = 1;
 
       clearTimeout(pointerTimer);
@@ -2620,8 +2633,8 @@
 
           Math.max(
             1,
-            window.innerWidth *
-            window.innerHeight
+            viewWidth() *
+            viewHeight()
           )
 
         )
@@ -2637,7 +2650,7 @@
 
         Math.floor(
 
-          window.innerWidth *
+          viewWidth() *
 
           dpr
 
@@ -2654,7 +2667,7 @@
 
         Math.floor(
 
-          window.innerHeight *
+          viewHeight() *
 
           dpr
 
@@ -3490,7 +3503,10 @@
 
     gl.uniform1f(
       uniforms.u_pixelScale,
-      canvas.width / Math.max(1, window.innerWidth)
+      (canvas.width / viewWidth()) *
+        // Numa moldura menor que a tela, o ponto encolhe junto para a
+        // peça não virar meia dúzia de bolinhas gigantes.
+        Math.min(1, Math.max(0.6, viewWidth() / 1100))
     );
 
 
@@ -3625,8 +3641,8 @@
 
             Math.max(
               1,
-              window.innerWidth *
-              window.innerHeight
+              (replacement.clientWidth || window.innerWidth) *
+              (replacement.clientHeight || window.innerHeight)
             )
 
           )
@@ -3635,11 +3651,11 @@
 
 
       width =
-        window.innerWidth;
+        (replacement.clientWidth || window.innerWidth);
 
 
       height =
-        window.innerHeight;
+        (replacement.clientHeight || window.innerHeight);
 
 
       replacement.width =

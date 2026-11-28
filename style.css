@@ -1,366 +1,53 @@
-/* Os valores abaixo são o FALLBACK: é exatamente o que a página
-   mostrava antes, e é o que ela mostra se o JS não rodar. Quando o
-   JS roda, applyPageTheme() reescreve cada um a partir do perfil,
-   então a moldura deixa de ser a mesma em todas as peças. */
-:root {
-  --bg: #f6f3ee;
-  --ink: #27282a;
+/* Home no estilo das páginas internas (internal.css): página antiga,
+   com a arte generativa emoldurada como a "imagem" da página. */
 
-  /* brilhos de .stage */
-  --glow-a-x: 66%;
-  --glow-a-y: 28%;
-  --glow-a-size: 34%;
-  --glow-a-alpha: .22;
-  --glow-b-x: 28%;
-  --glow-b-y: 44%;
-  --glow-b-size: 30%;
-  --glow-b-alpha: .10;
-
-  /* brilhos de .soft-light */
-  --soft-a-x: 73%;
-  --soft-a-y: 29%;
-  --soft-a-size: 31%;
-  --soft-a-alpha: .20;
-  --soft-b-x: 31%;
-  --soft-b-y: 46%;
-  --soft-b-size: 26%;
-  --soft-b-alpha: .08;
-  --soft-blend: screen;
-
-  --grain-opacity: .014;
-
-  /* vidro do dock: vira escuro nos regimes de fundo escuro */
-  --glass-tint: 255,255,255;
-  --glass-border: rgba(255,255,255,.62);
-  --glass-top: rgba(255,255,255,.78);
-  --shortcut-ink: rgba(28,28,31,.72);
-  --shortcut-ink-hover: rgba(18,18,20,.94);
-  --signature-ink: rgba(35,35,38,.42);
-  --fallback-ink: #55565a;
+.moldura {
+  margin: 0 0 4px;
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html,
-body {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: var(--bg);
-}
-
-body {
-  font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-}
-
-[hidden] {
-  display: none !important;
-}
-
+/* Borda funda, como uma imagem embutida nos anos 90. */
 .stage {
   position: relative;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  min-height: 0;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
-  isolation: isolate;
+  border: 2px inset #c0c0c0;
+  background: #fff;
+}
 
-  background:
-    radial-gradient(
-      circle at var(--glow-a-x) var(--glow-a-y),
-      rgba(var(--glass-tint), var(--glow-a-alpha)),
-      transparent var(--glow-a-size)
-    ),
-    radial-gradient(
-      circle at var(--glow-b-x) var(--glow-b-y),
-      rgba(var(--glass-tint), var(--glow-b-alpha)),
-      transparent var(--glow-b-size)
-    ),
-    var(--bg);
+@media (max-width: 600px) {
+  .stage {
+    aspect-ratio: 3 / 4;
+    max-height: 72vh;
+  }
 }
 
 #webgl {
   position: absolute;
   inset: 0;
-  z-index: 1;
-
   display: block;
   width: 100%;
   height: 100%;
-
-  background: var(--bg);
-
   user-select: none;
   -webkit-user-select: none;
+  /* Só dentro da moldura o toque mexe na arte; fora dela a página rola. */
   touch-action: none;
 }
 
-.soft-light {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-
-  background:
-    radial-gradient(
-      circle at var(--soft-a-x) var(--soft-a-y),
-      rgba(255,255,255, var(--soft-a-alpha)),
-      transparent var(--soft-a-size)
-    ),
-    radial-gradient(
-      circle at var(--soft-b-x) var(--soft-b-y),
-      rgba(255,255,255, var(--soft-b-alpha)),
-      transparent var(--soft-b-size)
-    );
-
-  mix-blend-mode: var(--soft-blend);
+.moldura figcaption {
+  margin-top: 4px;
+  color: #555;
+  font-size: 0.85em;
+  font-style: italic;
 }
-
-.grain {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  opacity: var(--grain-opacity);
-
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.52'/%3E%3C/svg%3E");
-}
-
-/* Assinatura técnica discreta no canto.
-   Ela é preenchida pelo JS, mas fica invisível por padrão.
-   Para debug, troque opacity para .35. */
-.device-signature {
-  position: absolute;
-  left: 18px;
-  bottom: 17px;
-  z-index: 8;
-
-  pointer-events: none;
-
-  color: var(--signature-ink);
-  font-size: 8px;
-  font-weight: 600;
-  letter-spacing: .11em;
-  text-transform: uppercase;
-
-  opacity: 0;
-}
-
-/* ==========================================
-   LIQUID GLASS DOCK
-========================================== */
-
-.shortcut-dock {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  z-index: 10;
-
-  transform: translateX(-50%);
-
-  display: flex;
-  align-items: center;
-  gap: 3px;
-
-  padding: 4px;
-
-  border: 1px solid var(--glass-border);
-  border-radius: 16px;
-
-  background:
-    linear-gradient(
-      135deg,
-      rgba(var(--glass-tint),.36),
-      rgba(var(--glass-tint),.12)
-    );
-
-  box-shadow:
-    0 10px 28px rgba(35,35,39,.06),
-    inset 0 1px 0 var(--glass-top),
-    inset 0 -1px 0 rgba(100,100,104,.05);
-
-  -webkit-backdrop-filter: blur(16px) saturate(118%);
-  backdrop-filter: blur(16px) saturate(118%);
-}
-
-.shortcut-dock::before {
-  content: "";
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  top: 1px;
-
-  height: 38%;
-  border-radius: 14px 14px 50% 50%;
-
-  pointer-events: none;
-
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255,255,255,.30),
-      rgba(255,255,255,0)
-    );
-}
-
-.shortcut {
-  position: relative;
-  isolation: isolate;
-
-  height: 30px;
-
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  padding: 0 10px;
-
-  border: 1px solid transparent;
-  border-radius: 11px;
-
-  color: var(--shortcut-ink);
-  text-decoration: none;
-
-  font-size: 8.5px;
-  font-weight: 600;
-  letter-spacing: .12em;
-
-  background: rgba(var(--glass-tint),.04);
-
-  overflow: hidden;
-
-  transition:
-    transform .28s cubic-bezier(.2,.8,.2,1),
-    background .28s ease,
-    border-color .28s ease,
-    color .28s ease,
-    box-shadow .28s ease;
-}
-
-.shortcut::before {
-  content: "";
-
-  position: absolute;
-  z-index: -1;
-
-  width: 34px;
-  height: 34px;
-
-  left: -22px;
-  top: -20px;
-
-  border-radius: 50%;
-
-  background: rgba(var(--glass-tint),.58);
-  filter: blur(10px);
-  opacity: .42;
-
-  transition:
-    transform .45s cubic-bezier(.2,.8,.2,1),
-    opacity .28s ease;
-}
-
-.shortcut:hover {
-  transform: translateY(-2px);
-
-  color: var(--shortcut-ink-hover);
-  border-color: var(--glass-border);
-
-  background:
-    linear-gradient(
-      135deg,
-      rgba(var(--glass-tint),.44),
-      rgba(var(--glass-tint),.14)
-    );
-
-  box-shadow:
-    inset 0 1px 0 var(--glass-top),
-    0 6px 16px rgba(35,35,38,.05);
-}
-
-.shortcut:hover::before {
-  transform: translate(32px,18px) scale(1.05);
-  opacity: .75;
-}
-
-.shortcut:active {
-  transform: translateY(0) scale(.97);
-}
-
-/* ==========================================
-   FALLBACK
-========================================== */
 
 .webgl-fallback {
   position: absolute;
   inset: 0;
-  z-index: 20;
-
   display: grid;
   place-items: center;
-
-  padding: 24px;
-
-  background: var(--bg);
-  color: var(--fallback-ink);
-
-  font-size: 13px;
+  padding: 16px;
   text-align: center;
-}
-
-.webgl-fallback[hidden] {
-  display: none !important;
-}
-
-@supports not (
-  (backdrop-filter: blur(1px))
-  or
-  (-webkit-backdrop-filter: blur(1px))
-) {
-  .shortcut-dock {
-    background: rgba(250,248,244,.90);
-  }
-
-  .shortcut {
-    background: rgba(250,248,244,.55);
-  }
-}
-
-@media (max-width: 760px) {
-  .stage {
-    min-height: 0;
-  }
-
-  .shortcut-dock {
-    bottom: 12px;
-    max-width: calc(100vw - 18px);
-    gap: 2px;
-    padding: 3px;
-    border-radius: 14px;
-  }
-
-  .shortcut {
-    height: 29px;
-    padding: 0 8px;
-    font-size: 8px;
-    letter-spacing: .09em;
-    border-radius: 10px;
-  }
-
-  .device-signature {
-    display: none;
-  }
+  color: #555;
+  background: #fff;
 }
