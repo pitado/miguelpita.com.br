@@ -986,27 +986,11 @@
 
         *
 
-        sign(
-          faultSide
-        )
-
-        *
-
-        u_faultStrength
-
-        *
-
-        smoothstep(
-
-          0.0,
-
-          0.18,
-
-          abs(
-            faultSide
-          )
-
-        );
+        // V15.1: dobra suave em vez de costura. sign()*smoothstep(0,
+        // 0.18) comprimia as linhas numa faixa fina e criava uma
+        // borda reta atravessando a peca.
+        faultSide / sqrt(faultSide * faultSide + 0.09) *
+        u_faultStrength;
 
 
       /*
@@ -1592,7 +1576,7 @@
           clamp(
             cavityCutout,
             0.0,
-            0.82
+            0.40
           )
         );
 
@@ -2049,6 +2033,7 @@
            2 hachura     tracos paralelos que engrossam no escuro
            3 mancha      faixas chapadas de cor, como agata/riso
            4 fluxo       fios que correm e desviam das massas
+           5 celulas     mosaico organico, como pele ou favo
          ========================================= */
 
       float style =
@@ -2072,10 +2057,17 @@
         vec2 g = rotate2D(gl_FragCoord.xy, u_styleAngle) / cellPx;
         vec2 id = floor(g);
         vec2 jitter = (vec2(hash21(id), hash21(id + 17.3)) - 0.5) * 0.35;
-        float r = sqrt(tone) * 0.62;
+        // Tom proprio, sem degrau de terraco e com menos salto entre
+        // nucleo e borda: no pontilhado esses saltos viravam manchas.
+        float dotTone = clamp(
+          mix(0.5 + 0.5 * sin(bandValue / max(structuralDensity, 1.0) * 7.0 + u_seed.x * 6.2831), elevation, 0.5) *
+          (0.55 + 0.45 * mask) +
+          mouseInfluence * 0.25,
+          0.0, 1.0);
+        float r = sqrt(dotTone) * 0.60;
         float dist = length(fract(g) - 0.5 - jitter);
         float dotInk = 1.0 - smoothstep(r - 0.07, r + 0.07, dist);
-        float accentDot = step(0.90, hash21(id + 3.1)) * step(0.35, tone);
+        float accentDot = step(0.93, hash21(id + 3.1)) * step(0.45, dotTone);
 
         color = mix(background, deep, fill * 0.35);
         color = mix(color, mix(u_lineColor, u_accentColor, accentDot), dotInk * 0.88);
@@ -2122,7 +2114,7 @@
         color = mix(color, u_lineColor, fineLines * 0.22);
         color *= 1.0 + (n2 - 0.5) * 0.05;
       }
-      else if (style > 3.5) {
+      else if (style > 3.5 && style < 4.5) {
         // fluxo: linhas de corrente que contornam as massas
         float stream =
           dot(warped, vec2(-styleDir.y, styleDir.x)) * u_styleCell * 1.2 +
@@ -2135,6 +2127,50 @@
         color = mix(background, deep, elevation * u_fillAmount * 0.8);
         color = mix(color, u_lineColor, streamLine * (0.45 + 0.45 * tone));
         color = mix(color, u_accentColor, accentStream * 0.75);
+      }
+      else if (style > 4.5) {
+        // celulas: mosaico organico (voronoi) que segue o campo
+        vec2 vp = warped * u_styleCell;
+        vec2 ip = floor(vp);
+        vec2 fp = fract(vp);
+        float d1 = 8.0;
+        float d2 = 8.0;
+        vec2 bestId = ip;
+
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            vec2 o = vec2(float(i), float(j));
+            vec2 id = ip + o;
+            vec2 pt = vec2(hash21(id), hash21(id + 19.7));
+            pt = 0.5 + 0.36 * sin(u_time * 0.12 + 6.2831 * pt);
+            vec2 r = o + pt - fp;
+            float d = dot(r, r);
+            if (d < d1) {
+              d2 = d1;
+              d1 = d;
+              bestId = id;
+            }
+            else if (d < d2) {
+              d2 = d;
+            }
+          }
+        }
+
+        float border = sqrt(d2) - sqrt(d1);
+        float bw = aaw(border);
+        float edge = 1.0 - smoothstep(0.035 - bw, 0.035 + bw, border);
+        float pick = hash21(bestId + 7.7);
+
+        vec3 c0 = background;
+        vec3 c1 = mix(background, u_accentColor, 0.55);
+        vec3 c2 = mix(background, deep, 0.70);
+        vec3 c3 = mix(background, u_lineColor, 0.35);
+        vec3 cellColor = pick < 0.34 ? c0 : pick < 0.58 ? c3 : pick < 0.82 ? c2 : c1;
+
+        color = mix(cellColor, deep, tone * 0.30);
+        color = mix(color, background, (1.0 - mask) * 0.35);
+        color = mix(color, u_lineColor, edge * 0.85);
+        color *= 1.0 + (n2 - 0.5) * 0.04;
       }
 
 
