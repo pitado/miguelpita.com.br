@@ -1,115 +1,40 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme-ready="false">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f6f3ee">
-  <meta name="description" content="Notes de Miguel Pita: um bloco de notas simples, rápido e compartilhável por endereço.">
+  <meta name="description" content="Bloco de notas de Miguel Pita: abra /notes/qualquer-nome e escreva.">
   <title>Notes · Miguel Pita</title>
-  <link rel="stylesheet" href="../internal.css?v=1">
-  <link rel="stylesheet" href="./notes.css?v=2">
+  <link rel="stylesheet" href="../internal.css?v=2">
+  <link rel="stylesheet" href="./notes.css?v=3">
 </head>
 <body>
-  <main class="shell notes-shell">
-    <header class="topbar notes-topbar">
-      <a class="brand" href="/" aria-label="Voltar para a página inicial">
-        <span class="brand-mark" aria-hidden="true"></span>
-        Miguel Pita
-      </a>
+  <main class="notes">
+    <div class="notes-bar">
+      <a class="name" href="/">Miguel Pita</a>
 
-      <nav class="topnav notes-nav" aria-label="Navegação interna">
-        <a href="/">Home</a>
-        <a href="/api">API</a>
-        <a href="/notes" aria-current="page">Notes</a>
-        <a href="/contact">Contato</a>
-      </nav>
-    </header>
+      <form class="note-route" id="noteRouteForm">
+        <span>/notes/</span>
+        <input id="noteName" name="note" type="text" maxlength="48"
+          autocomplete="off" spellcheck="false" list="noteHistory"
+          aria-label="Nome da nota (Enter para abrir)">
+        <datalist id="noteHistory"></datalist>
+      </form>
 
-    <section class="notes-stage" aria-labelledby="notes-title">
-      <div class="notes-heading">
-        <div>
-          <div class="eyebrow">Notes / bloco rápido</div>
-          <h1 id="notes-title">Escreve. Salva. Continua.</h1>
-        </div>
-        <p>
-          Um espaço direto para rascunhos. Sem conta, sem editor pesado e com
-          salvamento automático na Cloudflare.
-        </p>
-      </div>
+      <span class="save-state" id="saveState" aria-live="polite"><span id="saveStatus">carregando</span></span>
+      <button id="copyAddress" type="button">copiar link</button>
+    </div>
 
-      <section class="notes-panel panel" aria-label="Editor de nota">
-        <div class="notes-toolbar">
-          <form class="note-route" id="noteRouteForm">
-            <label for="noteName">nota</label>
-            <div class="note-route-control">
-              <span>/notes/</span>
-              <input
-                id="noteName"
-                name="note"
-                type="text"
-                maxlength="48"
-                autocomplete="off"
-                spellcheck="false"
-                list="noteHistory"
-                aria-label="Nome da nota"
-              >
-              <datalist id="noteHistory"></datalist>
-            </div>
-            <button class="action-button" type="submit">abrir</button>
-          </form>
+    <form class="note-lock" id="noteLock" hidden>
+      <label for="noteKey">Senha:</label>
+      <input id="noteKey" type="password" autocomplete="current-password" required>
+      <button type="submit">entrar</button>
+    </form>
 
-          <div class="save-state" id="saveState" aria-live="polite">
-            <span class="save-dot" aria-hidden="true"></span>
-            <span id="saveStatus">carregando</span>
-          </div>
-        </div>
-
-        <form class="note-lock" id="noteLock" hidden>
-          <label for="noteKey">Estas notas são protegidas. Digite a senha:</label>
-          <div class="note-lock-row">
-            <input id="noteKey" type="password" autocomplete="current-password" required>
-            <button class="action-button" type="submit">entrar</button>
-          </div>
-        </form>
-
-        <textarea
-          id="noteBody"
-          class="note-body"
-          aria-label="Conteúdo da nota"
-          placeholder="Comece a escrever..."
-          spellcheck="true"
-          disabled
-        ></textarea>
-
-        <div class="notes-footer">
-          <div class="note-meta">
-            <span id="characterCount">0 caracteres</span>
-            <span id="storageMode">nuvem · Cloudflare D1</span>
-          </div>
-
-          <div class="note-actions">
-            <button class="action-button" id="newNote" type="button">nova</button>
-            <button class="action-button" id="copyAddress" type="button">copiar endereço</button>
-            <button class="action-button danger-action" id="clearNote" type="button">limpar</button>
-          </div>
-        </div>
-      </section>
-
-      <p class="notes-privacy">
-        Funciona como um DontPad: abra <code>/notes/qualquer-nome</code> e escreva.
-        Tudo salva sozinho na nuvem e abre igual em qualquer aparelho.
-      </p>
-    </section>
-
-    <div class="footer-note">BR // 2026 // NOTES WITHOUT FRICTION</div>
+    <textarea id="noteBody" class="note-body" aria-label="Conteúdo da nota"
+      placeholder="Escreva aqui. Salva sozinho." spellcheck="true" disabled></textarea>
   </main>
 
-  <script src="../adaptive-profile.js?v=14"></script>
-  <script src="../topology-v11.js?v=11"></script>
-  <script src="../presence-v11.1.js?v=11.1"></script>
-  <script src="../grammar-v12.js?v=17"></script>
-  <script src="../curation-v12.1.js?v=12.1"></script>
-  <script src="../internal-theme.js?v=1"></script>
-  <script src="./notes.js?v=3"></script>
+  <script src="./notes.js?v=4"></script>
 </body>
 </html>

@@ -47,15 +47,14 @@ test("contact page exposes the canonical contact channels", () => {
   assert.match(html, /https:\/\/github\.com\/pitado/);
 });
 
-test("internal pages reuse the procedural DNA theme", () => {
-  for (const file of ["api/index.html", "contact/index.html", "notes/index.html"]) {
+test("internal pages stay plain, without the art scripts", () => {
+  for (const file of ["api/index.html", "contact/index.html", "notes/index.html", "work/index.html"]) {
     const html = read(file);
 
-    assert.match(html, /adaptive-profile\.js/);
-    assert.match(html, /topology-v11\.js/);
-    assert.match(html, /presence-v11\.1\.js/);
-    assert.match(html, /grammar-v12\.js/);
-    assert.match(html, /internal-theme\.js/);
+    assert.match(html, /internal\.css/);
+    assert.doesNotMatch(html, /adaptive-profile\.js/);
+    assert.doesNotMatch(html, /grammar-v12\.js/);
+    assert.doesNotMatch(html, /class="[^"]*(panel|pill|eyebrow)/);
   }
 });
 
@@ -104,14 +103,19 @@ test("lab page links the notes tool and the home DNA", () => {
   assert.match(js, /MPAdaptiveArt/);
 });
 
-test("lab and work reuse the procedural DNA theme", () => {
-  for (const file of ["lab/index.html", "work/index.html"]) {
-    const html = read(file);
+test("lab reads the home art profile to show this device's piece", () => {
+  const html = read("lab/index.html");
 
-    assert.match(html, /internal\.css/);
-    assert.match(html, /pages\.css/);
-    assert.match(html, /adaptive-profile\.js/);
-    assert.match(html, /grammar-v12\.js/);
-    assert.match(html, /internal-theme\.js/);
-  }
+  assert.match(html, /internal\.css/);
+  assert.match(html, /adaptive-profile\.js/);
+  assert.match(html, /grammar-v12\.js/);
+  assert.match(html, /curation-v12\.1\.js/);
+});
+
+test("notes page is just a bar and a textarea", () => {
+  const html = read("notes/index.html");
+
+  assert.match(html, /<textarea[^>]*id="noteBody"/);
+  assert.match(html, /id="noteName"/);
+  assert.match(html, /id="noteLock"/);
 });
