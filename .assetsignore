@@ -7,3 +7,4 @@ wrangler.jsonc
 .assetsignore
 worker.js
 /migrations
+/scripts

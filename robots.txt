@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /notes/
+Disallow: /api/notes/
+
+Sitemap: https://miguelpita.com.br/sitemap.xml

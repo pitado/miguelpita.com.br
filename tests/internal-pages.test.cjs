@@ -119,3 +119,29 @@ test("notes page is just a bar and a textarea", () => {
   assert.match(html, /id="noteName"/);
   assert.match(html, /id="noteLock"/);
 });
+
+test("sobre page is indexable but stays out of the menus", () => {
+  const html = read("sobre/index.html");
+
+  assert.match(html, /<link rel="canonical" href="https:\/\/miguelpita\.com\.br\/sobre\/">/);
+  assert.match(html, /"@type": "Person"/);
+  assert.doesNotMatch(html, /noindex/);
+  assert.match(read("sitemap.xml"), /https:\/\/miguelpita\.com\.br\/sobre\//);
+  assert.match(read("robots.txt"), /Sitemap: https:\/\/miguelpita\.com\.br\/sitemap\.xml/);
+
+  for (const file of ["index.html", "api/index.html", "contact/index.html", "lab/index.html", "work/index.html", "sobre/index.html"]) {
+    assert.doesNotMatch(read(file), /href="\/sobre/);
+  }
+});
+
+test("every page links the favicon set", () => {
+  for (const file of ["index.html", "api/index.html", "contact/index.html", "lab/index.html", "notes/index.html", "work/index.html", "sobre/index.html"]) {
+    const html = read(file);
+    assert.match(html, /rel="icon" href="\/favicon\.ico"/);
+    assert.match(html, /rel="apple-touch-icon"/);
+    assert.match(html, /rel="manifest" href="\/site\.webmanifest"/);
+  }
+  for (const file of ["favicon.ico", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "site.webmanifest"]) {
+    assert.ok(fs.existsSync(path.join(root, file)), file);
+  }
+});
