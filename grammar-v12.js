@@ -642,89 +642,20 @@
     }
   }
 
-  /* LINGUAGEM (V15). Superficie decide o tempero; linguagem decide
-     o desenho. Com 5 linguagens x 5 superficies x 6 gramaticas,
-     duas pecas raramente se parecem a primeira vista.
-     styleCell: tamanho da celula em px (pontilhado) ou densidade
-     dos tracos (hachura, fluxo). */
-  const STYLES = {
-    contorno: { index: 0, weight: 3, cell: [8, 8] },
-    pontilhado: { index: 1, weight: 2, cell: [5.5, 11] },
-    hachura: { index: 2, weight: 2, cell: [6, 13] },
-    mancha: { index: 3, weight: 2, cell: [8, 8] },
-    fluxo: { index: 4, weight: 2, cell: [6, 14] },
-    // Fora do sorteio ponderado de proposito: entra por um dado
-    // derivado (ver applyStyle) para nao mudar as pecas ja existentes.
-    celulas: { index: 5, weight: 0, cell: [3.5, 7.5] }
-  };
-
-  const CELL_CHANCE = 0.16;
-
-  const STYLE_NAMES = Object.keys(STYLES);
-
-  function readStyleOverride() {
-    try {
-      const raw = new URLSearchParams(window.location.search)
-        .get("artStyle")
-        ?.trim()
-        .toLowerCase();
-
-      return raw && STYLES[raw] ? raw : null;
-    }
-    catch {
-      return null;
-    }
-  }
+  /* PONTILHADO (V16). A home desenha toda peca em meio-tom de
+     pontos. A identidade por aparelho continua vindo do campo
+     (topologia, gramatica, superficie, paleta) e do proprio ponto:
+     tamanho da celula, giro da grade e grade quadrada ou hexagonal.
+     As linguagens da V15 (contorno, hachura, mancha, fluxo,
+     celulas) sairam a pedido. */
+  const DOT_CELL = [5.0, 12.0];
 
   function applyStyle(geometry, rng) {
-    let name = readStyleOverride() ||
-      rng.weighted(STYLE_NAMES.filter(key => STYLES[key].weight > 0).map(key => [key, STYLES[key].weight]));
-
-    // Estilhaco com faixas chapadas ou fios ficava "jogado": cortes
-    // duros sem leitura. Ali a peca troca para uma linguagem de
-    // traco. Troca, nao re-sorteio, para as outras pecas nao mudarem.
-    if (geometry.topology === "shards" && !readStyleOverride()) {
-      if (name === "mancha") name = "hachura";
-      else if (name === "fluxo") name = "pontilhado";
-    }
-
-    // Cratera tem o miolo plano: em mancha virava um borrao chapado.
-    if (geometry.topology === "crater" && name === "mancha" && !readStyleOverride()) {
-      name = "hachura";
-    }
-
-    // Papel claro so ficou bom em pontilhado e fluxo; com curva fina
-    // ou hachura lia como rascunho apagado.
-    if (geometry.paletteRegime === "papel" && !readStyleOverride()) {
-      if (name === "contorno" || name === "hachura") {
-        name = geometry.topology === "shards" ? "pontilhado" : "fluxo";
-      }
-    }
-    const spec = STYLES[name];
-
-    geometry.styleName = name;
-    geometry.style = spec.index;
+    geometry.styleName = "pontilhado";
     geometry.styleAngle = rng.between(0, Math.PI);
-    geometry.styleCell = rng.between(spec.cell[0], spec.cell[1]);
-
-    // Celulas (V15.1): dado tirado dos valores ja sorteados, sem
-    // consumir o gerador.
-    const roll = (geometry.styleAngle * 1000.37) % 1;
-    const forced = readStyleOverride();
-    if (forced === "celulas" || (!forced && roll < CELL_CHANCE && geometry.topology !== "shards")) {
-      const cells = STYLES.celulas;
-      const unit = (geometry.styleAngle / Math.PI * 7.31) % 1;
-      geometry.styleName = "celulas";
-      geometry.style = cells.index;
-      geometry.styleCell = cells.cell[0] + (cells.cell[1] - cells.cell[0]) * unit;
-      return;
-    }
-
-    // Mancha le melhor com faixas largas, mas nao tao poucas que
-    // sobrem areas chapadas enormes.
-    if (name === "mancha") {
-      geometry.lineScale = rng.between(0.46, 0.72);
-    }
+    geometry.styleCell = rng.between(DOT_CELL[0], DOT_CELL[1]);
+    geometry.style = rng.chance(0.4) ? 1 : 0;
+    geometry.dotGrid = geometry.style === 1 ? "hexagonal" : "quadrada";
   }
 
   function applySurface(geometry, rng) {
@@ -849,7 +780,6 @@
     version: VERSION,
     grammars: [...GRAMMARS],
     surfaces: [...SURFACE_NAMES],
-    styles: [...STYLE_NAMES],
     createProfile,
     tuneQualityFromRuntime,
     resetIdentity: baseResetIdentity
