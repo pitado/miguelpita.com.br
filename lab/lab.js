@@ -34,7 +34,8 @@
         energy: geometry.archetypes?.energy,
         order: geometry.archetypes?.order,
         density: geometry.archetypes?.density,
-        surface: geometry.surface
+        surface: geometry.surface,
+        styleName: geometry.styleName
       };
       for (const [key, value] of Object.entries(values)) {
         const node = traits.querySelector(`[data-trait="${key}"]`);

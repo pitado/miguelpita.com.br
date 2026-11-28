@@ -389,6 +389,9 @@
     uniform float u_structAmount;
     uniform float u_pixelScale;
     uniform vec4 u_ripple;
+    uniform float u_style;
+    uniform float u_styleAngle;
+    uniform float u_styleCell;
 
 
     float hash21(
@@ -692,6 +695,15 @@
     #endif
     }
 
+
+    // largura de 1 pixel em unidades de v (antisserrilhado)
+    float aaw(float v) {
+    #ifdef GL_OES_standard_derivatives
+      return max(fwidth(v), 0.0001);
+    #else
+      return 0.02;
+    #endif
+    }
 
     float ringStroke(
 
@@ -2027,6 +2039,105 @@
       color =
         mix(color, u_accentColor, clamp(structural * 0.72, 0.0, 0.72));
 
+      /* =========================================
+         LINGUAGEM (V15)
+
+         O mesmo campo pode ser desenhado em linguagens
+         completamente diferentes. A V14 so trocava o tempero da
+         curva de nivel; agora a peca pode nem ter curva de nivel:
+           1 pontilhado  meio-tom de pontos, como gravura
+           2 hachura     tracos paralelos que engrossam no escuro
+           3 mancha      faixas chapadas de cor, como agata/riso
+           4 fluxo       fios que correm e desviam das massas
+         ========================================= */
+
+      float style =
+        floor(u_style + 0.5);
+
+      float tone =
+        clamp(
+          mix(tonal, elevation, 0.40) * (0.25 + 0.75 * mask) +
+          structural * 0.35 +
+          mouseInfluence * 0.25,
+          0.0,
+          1.0
+        );
+
+      vec2 styleDir =
+        vec2(cos(u_styleAngle), sin(u_styleAngle));
+
+      if (style > 0.5 && style < 1.5) {
+        // pontilhado: grade em pixel de tela, levemente girada
+        float cellPx = u_styleCell * u_pixelScale;
+        vec2 g = rotate2D(gl_FragCoord.xy, u_styleAngle) / cellPx;
+        vec2 id = floor(g);
+        vec2 jitter = (vec2(hash21(id), hash21(id + 17.3)) - 0.5) * 0.35;
+        float r = sqrt(tone) * 0.62;
+        float dist = length(fract(g) - 0.5 - jitter);
+        float dotInk = 1.0 - smoothstep(r - 0.07, r + 0.07, dist);
+        float accentDot = step(0.90, hash21(id + 3.1)) * step(0.35, tone);
+
+        color = mix(background, deep, fill * 0.35);
+        color = mix(color, mix(u_lineColor, u_accentColor, accentDot), dotInk * 0.88);
+        color = mix(color, u_accentColor, structural * 0.25);
+      }
+      else if (style > 1.5 && style < 2.5) {
+        // hachura: tracos que dobram com o campo
+        float s = dot(warped, styleDir) * u_styleCell * 1.6 + combined * 1.4;
+        float w = aaw(s);
+        float d = abs(fract(s) - 0.5);
+        float halfW = 0.04 + tone * 0.30;
+        float ink = 1.0 - smoothstep(halfW - w, halfW + w, d);
+
+        float s2 = dot(warped, vec2(-styleDir.y, styleDir.x)) * u_styleCell * 1.6 - combined * 0.9;
+        float w2 = aaw(s2);
+        float d2 = abs(fract(s2) - 0.5);
+        float halfW2 = max(tone - 0.62, 0.0) * 0.55;
+        float cross = 1.0 - smoothstep(halfW2 - w2, halfW2 + w2, d2);
+
+        color = background;
+        color = mix(color, u_lineColor, ink * 0.85);
+        color = mix(color, u_lineColor, cross * 0.70);
+        color = mix(color, u_accentColor, structural * 0.30);
+      }
+      else if (style > 2.5 && style < 3.5) {
+        // mancha: faixas chapadas com borda nitida e antisserrilhada
+        float v = bandValue * 0.5;
+        float w = aaw(v);
+        float k = floor(v);
+        float idx = mod(k + floor(u_seed.x * 4.0), 4.0);
+        float idxNext = mod(idx + 1.0, 4.0);
+
+        vec3 c0 = background;
+        vec3 c1 = mix(background, u_accentColor, 0.62);
+        vec3 c2 = mix(background, deep, 0.78);
+        vec3 c3 = mix(background, u_lineColor, 0.40);
+
+        vec3 a = idx < 0.5 ? c0 : idx < 1.5 ? c1 : idx < 2.5 ? c2 : c3;
+        vec3 b = idxNext < 0.5 ? c0 : idxNext < 1.5 ? c1 : idxNext < 2.5 ? c2 : c3;
+        float t = smoothstep(1.0 - w, 1.0, fract(v));
+
+        color = mix(a, b, t);
+        color = mix(color, background, (1.0 - mask) * 0.55);
+        color = mix(color, u_lineColor, fineLines * 0.22);
+        color *= 1.0 + (n2 - 0.5) * 0.05;
+      }
+      else if (style > 3.5) {
+        // fluxo: linhas de corrente que contornam as massas
+        float stream =
+          dot(warped, vec2(-styleDir.y, styleDir.x)) * u_styleCell * 1.2 +
+          softPresence * 2.4 +
+          sin(combined * 3.0 + u_seed.y * 6.2831) * 0.35 -
+          cavityForce * 1.2;
+        float streamLine = contour(stream, 1.0, 0.05, mix(0.5, 1.1, tone));
+        float accentStream = contour(stream * 0.25 + 0.125, 1.0, 0.05, 1.3);
+
+        color = mix(background, deep, elevation * u_fillAmount * 0.8);
+        color = mix(color, u_lineColor, streamLine * (0.45 + 0.45 * tone));
+        color = mix(color, u_accentColor, accentStream * 0.75);
+      }
+
+
       color =
 
         mix(
@@ -2391,7 +2502,10 @@
     "u_fineAmount",
     "u_structAmount",
     "u_pixelScale",
-    "u_ripple"
+    "u_ripple",
+    "u_style",
+    "u_styleAngle",
+    "u_styleCell"
   ];
 
 
@@ -2836,6 +2950,9 @@
     gl.uniform1f(uniforms.u_terrace, surfaceValue("terrace", 0));
     gl.uniform1f(uniforms.u_fineAmount, surfaceValue("fineAmount", 1));
     gl.uniform1f(uniforms.u_structAmount, surfaceValue("structAmount", 1));
+    gl.uniform1f(uniforms.u_style, surfaceValue("style", 0));
+    gl.uniform1f(uniforms.u_styleAngle, surfaceValue("styleAngle", 0));
+    gl.uniform1f(uniforms.u_styleCell, surfaceValue("styleCell", 8));
 
 
     gl.uniform3fv(

@@ -642,6 +642,51 @@
     }
   }
 
+  /* LINGUAGEM (V15). Superficie decide o tempero; linguagem decide
+     o desenho. Com 5 linguagens x 5 superficies x 6 gramaticas,
+     duas pecas raramente se parecem a primeira vista.
+     styleCell: tamanho da celula em px (pontilhado) ou densidade
+     dos tracos (hachura, fluxo). */
+  const STYLES = {
+    contorno: { index: 0, weight: 3, cell: [8, 8] },
+    pontilhado: { index: 1, weight: 2, cell: [5.5, 11] },
+    hachura: { index: 2, weight: 2, cell: [6, 13] },
+    mancha: { index: 3, weight: 2, cell: [8, 8] },
+    fluxo: { index: 4, weight: 2, cell: [6, 14] }
+  };
+
+  const STYLE_NAMES = Object.keys(STYLES);
+
+  function readStyleOverride() {
+    try {
+      const raw = new URLSearchParams(window.location.search)
+        .get("artStyle")
+        ?.trim()
+        .toLowerCase();
+
+      return raw && STYLES[raw] ? raw : null;
+    }
+    catch {
+      return null;
+    }
+  }
+
+  function applyStyle(geometry, rng) {
+    const name = readStyleOverride() ||
+      rng.weighted(STYLE_NAMES.map(key => [key, STYLES[key].weight]));
+    const spec = STYLES[name];
+
+    geometry.styleName = name;
+    geometry.style = spec.index;
+    geometry.styleAngle = rng.between(0, Math.PI);
+    geometry.styleCell = rng.between(spec.cell[0], spec.cell[1]);
+
+    // Mancha le melhor com poucas faixas largas.
+    if (name === "mancha") {
+      geometry.lineScale = Math.min(geometry.lineScale, rng.between(0.32, 0.6));
+    }
+  }
+
   function applySurface(geometry, rng) {
     const name = readSurfaceOverride() ||
       rng.weighted(SURFACE_NAMES.map(key => [key, SURFACES[key].weight]));
@@ -696,6 +741,7 @@
 
     geometryTransforms[grammarIndex](geometry, geometryRng);
     applySurface(geometry, geometryRng);
+    applyStyle(geometry, geometryRng);
     keepOrganic(geometry);
 
     // Rede de seguranca: nenhuma gramatica entrega cor abaixo do
@@ -746,6 +792,7 @@
     version: VERSION,
     grammars: [...GRAMMARS],
     surfaces: [...SURFACE_NAMES],
+    styles: [...STYLE_NAMES],
     createProfile,
     tuneQualityFromRuntime,
     resetIdentity: baseResetIdentity
