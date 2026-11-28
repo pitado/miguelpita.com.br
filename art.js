@@ -261,6 +261,8 @@
 
   const fragmentSource = `
 
+    #extension GL_OES_standard_derivatives : enable
+
     #ifdef GL_FRAGMENT_PRECISION_HIGH
 
       precision highp float;
@@ -378,6 +380,15 @@
     uniform vec4 u_cavityData[${MAX_CAVITIES}];
 
     uniform vec4 u_cavityMeta[${MAX_CAVITIES}];
+
+    // V14: superficie (como a peca e desenhada) e interacao
+    uniform float u_lineScale;
+    uniform float u_fillAmount;
+    uniform float u_terrace;
+    uniform float u_fineAmount;
+    uniform float u_structAmount;
+    uniform float u_pixelScale;
+    uniform vec4 u_ripple;
 
 
     float hash21(
@@ -656,55 +667,29 @@
     }
 
 
+    /* V14: linha com largura em PIXEL de tela (via fwidth), nao em
+       fracao do ciclo. Antes, onde o campo era ingreme as linhas
+       ficavam mais finas que um pixel e viravam chuvisco/moire; onde
+       era plano, viravam borroes. Linhas que ficariam mais juntas
+       que ~3px somem suavemente em vez de serrilhar. */
     float contour(
-
       float value,
-
       float density,
-
-      float width
-
+      float width,
+      float halfPx
     ) {
-
-      float f =
-
-        fract(
-
-          value *
-          density
-
-          +
-
-          u_linePhase *
-          0.03
-
-        );
-
-
-      float d =
-        abs(
-          f -
-          0.5
-        );
-
-
-      return
-
-        1.0
-
-        -
-
-        smoothstep(
-
-          width,
-
-          width +
-          0.024,
-
-          d
-
-        );
-
+      float v = value * density + u_linePhase * 0.03;
+      float d = abs(fract(v) - 0.5);
+    #ifdef GL_OES_standard_derivatives
+      float w = max(fwidth(v), 0.00001);
+      float px = d / w;
+      float hp = halfPx * u_pixelScale;
+      float line = 1.0 - smoothstep(hp - 0.7, hp + 0.7, px);
+      float spacing = 1.0 / w;
+      return line * smoothstep(2.4 * u_pixelScale, 6.5 * u_pixelScale, spacing);
+    #else
+      return 1.0 - smoothstep(width, width + 0.024, d);
+    #endif
     }
 
 
@@ -901,53 +886,43 @@
 
       /*
       =========================================
-      MOUSE
+      MOUSE (V14)
       =========================================
       */
 
+      /* O cursor (ou o dedo) vira um pequeno relevo: empurra o campo
+         para fora, gira de leve e levanta as curvas em volta, como
+         um seixo sob um tecido. Antes era um giro de ~4px que quase
+         ninguem percebia. */
       vec2 mouseDelta =
-
-        p -
-        mouse;
-
+        p - mouse;
 
       float mouseInfluence =
-
-        exp(
-
-          -dot(
-            mouseDelta,
-            mouseDelta
-          )
-
-          *
-
-          7.0
-
-        )
-
-        *
-
-        u_mouseStrength;
-
+        exp(-dot(mouseDelta, mouseDelta) * 4.2) * u_mouseStrength;
 
       q +=
+        (
+          vec2(-mouseDelta.y, mouseDelta.x) * 0.075 +
+          mouseDelta * 0.055
+        ) * mouseInfluence;
 
-        vec2(
+      /* Toque/clique solta uma onda que se espalha pela peca. */
+      vec2 ripplePos =
+        u_ripple.xy - 0.5;
+      ripplePos.x *= aspect;
+      ripplePos *= portraitScale;
 
-          -mouseDelta.y,
+      float rippleDist =
+        length(p - ripplePos);
+      float rippleFront =
+        rippleDist - u_ripple.z * 0.62;
+      float ripple =
+        sin(rippleFront * 24.0) *
+        exp(-rippleFront * rippleFront * 22.0) *
+        u_ripple.w;
 
-          mouseDelta.x
-
-        )
-
-        *
-
-        mouseInfluence
-
-        *
-
-        0.030;
+      q +=
+        (p - ripplePos) / max(rippleDist, 0.0001) * ripple * 0.016;
 
 
       /*
@@ -1797,117 +1772,59 @@
 
       }
 
+      lineField +=
+        mouseInfluence * 0.10 +
+        ripple * 0.05;
+
       float fineA =
-
-        contour(
-
-          lineField,
-
-          u_fineDensity *
-          densityScale,
-
-          0.050
-
-        );
-
+        contour(lineField, u_fineDensity * densityScale * u_lineScale, 0.050, 0.55);
 
       float fineB =
-
-        contour(
-
-          lineField
-
-          +
-
-          n1 *
-          0.015,
-
-          u_secondaryDensity,
-
-          0.041
-
-        );
-
+        contour(lineField + n1 * 0.015, u_secondaryDensity * u_lineScale, 0.041, 0.45);
 
       float fineC =
-
-        contour(
-
-          lineField
-
-          +
-
-          n2 *
-          0.010,
-
-          u_secondaryDensity *
-          0.67,
-
-          0.034
-
-        );
-
+        contour(lineField + n2 * 0.010, u_secondaryDensity * 0.67 * u_lineScale, 0.034, 0.40);
 
       float fineMask =
-
-        min(
-
-          mask,
-
-          max(
-            coreMask,
-            farField *
-            0.20
-          )
-
-        );
-
+        min(mask, max(coreMask, farField * 0.20));
 
       float fineLines =
+        (fineA * 0.46 + fineB * 0.27 + fineC * 0.16) *
+        fineMask *
+        u_fineAmount;
 
-        (
+      float structuralDensity =
+        u_structuralDensity * mix(1.0, u_lineScale, 0.7);
 
-          fineA *
-          0.46
-
-          +
-
-          fineB *
-          0.27
-
-          +
-
-          fineC *
-          0.16
-
-        )
-
-        *
-
-        fineMask;
-
+      float structuralValue =
+        lineField + foldA * 0.25;
 
       float structural =
+        contour(structuralValue, structuralDensity, 0.027, mix(1.25, 0.75, u_fineAmount)) *
+        mask *
+        u_structAmount;
 
-        contour(
-
-          lineField
-
-          +
-
-          foldA *
-          0.25,
-
-          u_structuralDensity,
-
-          0.027
-
-        )
-
-        *
-
-        mask;
-
+      /* Preenchimento tonal: faixas largas de claro/escuro que
+         seguem o campo, como veio de madeira ou agata. Em
+         "terraco" viram degraus com borda exatamente na linha
+         estrutural; em "aquarela" e "relevo" ficam continuas. */
+      float bandValue =
+        structuralValue * structuralDensity;
+      float levelValue =
+        mix(bandValue, floor(bandValue + 0.5), u_terrace) /
+        max(structuralDensity, 1.0);
+      float elevation =
+        1.0 - smoothstep(0.0, 1.35, combined);
+      float tonal =
+        mix(
+          0.5 + 0.5 * sin(levelValue * 7.0 + u_seed.x * 6.2831),
+          elevation,
+          0.45
+        );
+      float fill =
+        tonal *
+        u_fillAmount *
+        (0.30 + 0.70 * mask);
 
       /*
       =========================================
@@ -2094,50 +2011,21 @@
       vec3 color =
         background;
 
+      vec3 deep =
+        mix(u_lineColor, u_accentColor, 0.30 + 0.35 * u_seed.y);
 
       color =
+        mix(color, deep, clamp(fill, 0.0, 0.55));
 
-        mix(
-
-          color,
-
-          u_lineColor,
-
-          clamp(
-
-            fineLines *
-            0.50,
-
-            0.0,
-
-            0.50
-
-          )
-
-        );
-
+      // granulacao de papel, so onde ha preenchimento
+      color *=
+        1.0 + (n1 - 0.5) * 0.06 * u_fillAmount;
 
       color =
+        mix(color, u_lineColor, clamp(fineLines * 0.62, 0.0, 0.62));
 
-        mix(
-
-          color,
-
-          u_accentColor,
-
-          clamp(
-
-            structural *
-            0.38,
-
-            0.0,
-
-            0.38
-
-          )
-
-        );
-
+      color =
+        mix(color, u_accentColor, clamp(structural * 0.72, 0.0, 0.72));
 
       color =
 
@@ -2298,8 +2186,14 @@
   }
 
 
-  let program;
+  // Linhas antisserrilhadas dependem de fwidth(). Sem a extensão
+  // o shader cai no desenho antigo pelo #ifdef.
+  try {
+    gl.getExtension("OES_standard_derivatives");
+  }
+  catch {}
 
+  let program;
 
   try {
 
@@ -2490,8 +2384,14 @@
 
     "u_linePhase",
 
-    "u_technicalPhase"
-
+    "u_technicalPhase",
+    "u_lineScale",
+    "u_fillAmount",
+    "u_terrace",
+    "u_fineAmount",
+    "u_structAmount",
+    "u_pixelScale",
+    "u_ripple"
   ];
 
 
@@ -2566,98 +2466,89 @@
   */
 
   const pointer = {
-
     x: 0.5,
-
     y: 0.5,
-
     targetX: 0.5,
-
     targetY: 0.5,
-
     strength: 0,
-
     targetStrength: 0
-
   };
 
+  // Onda solta por toque ou clique (V14). start no passado distante
+  // = nenhuma onda ativa.
+  const ripple = {
+    x: 0.5,
+    y: 0.5,
+    start: -1e9
+  };
 
   let pointerTimer =
     null;
 
+  function pointerTo(event) {
+    pointer.targetX =
+      event.clientX / Math.max(1, window.innerWidth);
+    pointer.targetY =
+      1 - event.clientY / Math.max(1, window.innerHeight);
+  }
+
+  function releasePointer() {
+    clearTimeout(pointerTimer);
+    pointer.targetStrength = 0;
+  }
 
   window.addEventListener(
-
     "pointermove",
-
     event => {
+      pointerTo(event);
+      pointer.targetStrength = 1;
 
-      pointer.targetX =
+      clearTimeout(pointerTimer);
 
-        event.clientX /
-
-        window.innerWidth;
-
-
-      pointer.targetY =
-
-        1
-
-        -
-
-        event.clientY /
-
-        window.innerHeight;
-
-
-      pointer.targetStrength =
-        1;
-
-
-      clearTimeout(
-        pointerTimer
+      // Parado, o relevo afunda até um resto discreto. No toque,
+      // some de vez quando o dedo sai (pointerup abaixo).
+      pointerTimer = setTimeout(
+        () => {
+          pointer.targetStrength =
+            event.pointerType === "mouse" ? 0.35 : 0;
+        },
+        event.pointerType === "mouse" ? 900 : 260
       );
-
-
-      pointerTimer =
-
-        setTimeout(
-
-          () => {
-
-            pointer.targetStrength =
-              0.12;
-
-          },
-
-          170
-
-        );
-
-    }
+    },
+    { passive: true }
   );
-
 
   window.addEventListener(
+    "pointerdown",
+    event => {
+      // Só na arte: clique no dock não solta onda.
+      if (event.target !== canvas) return;
 
-    "pointerleave",
+      pointerTo(event);
+      pointer.targetStrength = 1;
 
-    () => {
+      ripple.x = pointer.targetX;
+      ripple.y = pointer.targetY;
+      ripple.start = performance.now();
 
-      pointer.targetX =
-        0.5;
-
-
-      pointer.targetY =
-        0.5;
-
-
-      pointer.targetStrength =
-        0;
-
-    }
+      if (STATIC_FRAME) requestAnimationFrame(render);
+    },
+    { passive: true }
   );
 
+  window.addEventListener(
+    "pointerup",
+    event => {
+      if (event.pointerType !== "mouse") releasePointer();
+    },
+    { passive: true }
+  );
+
+  window.addEventListener("pointercancel", releasePointer, { passive: true });
+
+  // pointerleave não dispara em window; mouseleave no documento sim.
+  document.documentElement.addEventListener("mouseleave", releasePointer, { passive: true });
+  window.addEventListener("blur", releasePointer);
 
   /*
   =========================================
@@ -2934,6 +2825,17 @@
       uniforms.u_renderMode,
       DNA.renderMode
     );
+
+    // V14: superficie. Perfis antigos (sem surface) caem no
+    // desenho de antes: so linhas, sem preenchimento.
+    const surfaceValue = (key, fallback) =>
+      Number.isFinite(DNA[key]) ? DNA[key] : fallback;
+
+    gl.uniform1f(uniforms.u_lineScale, surfaceValue("lineScale", 1));
+    gl.uniform1f(uniforms.u_fillAmount, surfaceValue("fillAmount", 0));
+    gl.uniform1f(uniforms.u_terrace, surfaceValue("terrace", 0));
+    gl.uniform1f(uniforms.u_fineAmount, surfaceValue("fineAmount", 1));
+    gl.uniform1f(uniforms.u_structAmount, surfaceValue("structAmount", 1));
 
 
     gl.uniform3fv(
@@ -3317,9 +3219,25 @@
   );
 
 
+  // Celular costuma derrubar o contexto WebGL quando o app vai
+  // para o fundo. Sem isto a tela ficava parada até recarregar.
+  canvas.addEventListener(
+    "webglcontextlost",
+    event => event.preventDefault()
+  );
+
+  canvas.addEventListener(
+    "webglcontextrestored",
+    () => window.location.reload()
+  );
+
   function render(
     now
   ) {
+
+    if (gl.isContextLost()) {
+      return;
+    }
 
     if (
       document.hidden
@@ -3515,11 +3433,26 @@
 
 
     gl.uniform1f(
-
       uniforms.u_mouseStrength,
-
       pointer.strength
+    );
 
+    const rippleAge =
+      (now - ripple.start) / 1000;
+
+    gl.uniform4f(
+      uniforms.u_ripple,
+      ripple.x,
+      ripple.y,
+      rippleAge,
+      REDUCED_MOTION || rippleAge > 4
+        ? 0
+        : Math.exp(-rippleAge * 1.1)
+    );
+
+    gl.uniform1f(
+      uniforms.u_pixelScale,
+      canvas.width / Math.max(1, window.innerWidth)
     );
 
 

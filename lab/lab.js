@@ -30,10 +30,11 @@
       const geometry = art.getProfile().geometry || {};
       const values = {
         family: geometry.family,
-        species: geometry.species,
+        species: geometry.baseSpecies || geometry.species,
         energy: geometry.archetypes?.energy,
         order: geometry.archetypes?.order,
-        density: geometry.archetypes?.density
+        density: geometry.archetypes?.density,
+        surface: geometry.surface
       };
       for (const [key, value] of Object.entries(values)) {
         const node = traits.querySelector(`[data-trait="${key}"]`);

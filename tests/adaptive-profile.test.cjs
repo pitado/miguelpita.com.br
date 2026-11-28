@@ -405,6 +405,7 @@ test("every palette regime guarantees WCAG contrast on its own terms", () => {
   let darkBackgrounds = 0;
   let visibleAccents = 0;
   let weakestSaturation = 1;
+  let strongestBackground = 0;
 
   for (let seed = 1; seed <= 600; seed++) {
     const geometry = profileForSeed(environment, seed).geometry;
@@ -419,14 +420,17 @@ test("every palette regime guarantees WCAG contrast on its own terms", () => {
     );
     assert.ok(contrastRatio(geometry.accentColor, background) >= 1.79);
 
-    // Direção de arte: sempre colorido. Nenhum dos três tons pode
-    // cair para cinza, em nenhum regime.
+    // Direção de arte V14 (orgânico): cor sempre presente, mas em
+    // faixa de pigmento. Nenhum tom vira cinza absoluto e nenhum
+    // fundo vira tela neon.
     weakestSaturation = Math.min(
       weakestSaturation,
       hslSaturation(background),
       hslSaturation(geometry.lineColor),
       hslSaturation(geometry.accentColor)
     );
+
+    strongestBackground = Math.max(strongestBackground, hslSaturation(background));
 
     if (relativeLuminance(background) < 0.22) {
       darkBackgrounds++;
@@ -441,13 +445,13 @@ test("every palette regime guarantees WCAG contrast on its own terms", () => {
   assert.deepEqual(
     [...regimes].sort(),
     [
-      "alto-contraste",
-      "claro-pigmentado",
-      "complementar",
+      "aquarela",
+      "contraste",
       "duotonico",
-      "escuro-profundo",
-      "saturado-frio",
-      "saturado-quente"
+      "mineral",
+      "noturno",
+      "papel",
+      "terra"
     ]
   );
 
@@ -465,8 +469,13 @@ test("every palette regime guarantees WCAG contrast on its own terms", () => {
   );
 
   assert.ok(
-    weakestSaturation >= 0.45,
-    `peça com cor fraca na população: saturação mínima ${weakestSaturation.toFixed(3)}`
+    weakestSaturation >= 0.075,
+    `peça cinza na população: saturação mínima ${weakestSaturation.toFixed(3)}`
+  );
+
+  assert.ok(
+    strongestBackground <= 0.58,
+    `fundo neon na população: saturação ${strongestBackground.toFixed(3)}`
   );
 });
 
