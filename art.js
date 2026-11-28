@@ -696,15 +696,6 @@
     }
 
 
-    // largura de 1 pixel em unidades de v (antisserrilhado)
-    float aaw(float v) {
-    #ifdef GL_OES_standard_derivatives
-      return max(fwidth(v), 0.0001);
-    #else
-      return 0.02;
-    #endif
-    }
-
     float ringStroke(
 
       vec2 p,
@@ -2024,154 +2015,48 @@
         mix(color, u_accentColor, clamp(structural * 0.72, 0.0, 0.72));
 
       /* =========================================
-         LINGUAGEM (V15)
+         PONTILHADO (V16)
 
-         O mesmo campo pode ser desenhado em linguagens
-         completamente diferentes. A V14 so trocava o tempero da
-         curva de nivel; agora a peca pode nem ter curva de nivel:
-           1 pontilhado  meio-tom de pontos, como gravura
-           2 hachura     tracos paralelos que engrossam no escuro
-           3 mancha      faixas chapadas de cor, como agata/riso
-           4 fluxo       fios que correm e desviam das massas
-           5 celulas     mosaico organico, como pele ou favo
+         A home tem uma linguagem so: meio-tom de pontos. O campo
+         organico (formas, cores, relevo) continua unico por
+         aparelho e decide o TOM; o pontilhado decide o desenho.
+         Cada peca varia tambem o proprio ponto:
+           u_styleCell   tamanho da celula em px
+           u_styleAngle  giro da grade
+           u_style       0 grade quadrada, 1 grade hexagonal
          ========================================= */
 
-      float style =
-        floor(u_style + 0.5);
+      float cellPx = u_styleCell * u_pixelScale;
+      vec2 g = rotate2D(gl_FragCoord.xy, u_styleAngle) / cellPx;
 
-      float tone =
-        clamp(
-          mix(tonal, elevation, 0.40) * (0.25 + 0.75 * mask) +
-          structural * 0.35 +
-          mouseInfluence * 0.25,
-          0.0,
-          1.0
-        );
+      // grade hexagonal: linhas alternadas deslocadas meia celula
+      g.x += step(0.5, u_style) * step(1.0, mod(floor(g.y), 2.0)) * 0.5;
 
-      vec2 styleDir =
-        vec2(cos(u_styleAngle), sin(u_styleAngle));
+      vec2 id = floor(g);
+      float jitterAmount = 0.12 + 0.30 * fract(u_seed.y * 7.13);
+      vec2 jitter = (vec2(hash21(id), hash21(id + 17.3)) - 0.5) * jitterAmount;
 
-      if (style > 0.5 && style < 1.5) {
-        // pontilhado: grade em pixel de tela, levemente girada
-        float cellPx = u_styleCell * u_pixelScale;
-        vec2 g = rotate2D(gl_FragCoord.xy, u_styleAngle) / cellPx;
-        vec2 id = floor(g);
-        vec2 jitter = (vec2(hash21(id), hash21(id + 17.3)) - 0.5) * 0.35;
-        // Tom proprio, sem degrau de terraco e com menos salto entre
-        // nucleo e borda: no pontilhado esses saltos viravam manchas.
-        float dotTone = clamp(
-          mix(0.5 + 0.5 * sin(bandValue / max(structuralDensity, 1.0) * 7.0 + u_seed.x * 6.2831), elevation, 0.5) *
-          (0.55 + 0.45 * mask) +
-          mouseInfluence * 0.25,
-          0.0, 1.0);
-        float r = sqrt(dotTone) * 0.60;
-        float dist = length(fract(g) - 0.5 - jitter);
-        float dotInk = 1.0 - smoothstep(r - 0.07, r + 0.07, dist);
-        float accentDot = step(0.93, hash21(id + 3.1)) * step(0.45, dotTone);
+      // Tom sem degrau de terraco e com pouco salto entre nucleo e
+      // borda: no pontilhado esses saltos viravam manchas.
+      float dotTone = clamp(
+        mix(0.5 + 0.5 * sin(bandValue / max(structuralDensity, 1.0) * 10.0 + u_seed.x * 6.2831), elevation, 0.45) *
+        (0.55 + 0.45 * mask) +
+        structural * 0.18 +
+        mouseInfluence * 0.30,
+        0.0, 1.0);
 
-        color = mix(background, deep, fill * 0.35);
-        color = mix(color, mix(u_lineColor, u_accentColor, accentDot), dotInk * 0.88);
-        color = mix(color, u_accentColor, structural * 0.25);
-      }
-      else if (style > 1.5 && style < 2.5) {
-        // hachura: tracos que dobram com o campo
-        float s = dot(warped, styleDir) * u_styleCell * 1.6 + combined * 1.4;
-        float w = aaw(s);
-        float d = abs(fract(s) - 0.5);
-        float halfW = 0.04 + tone * 0.30;
-        float ink = 1.0 - smoothstep(halfW - w, halfW + w, d);
+      // contraste: puxa o tom para os extremos, senao pecas de
+      // campo plano viram uma trama uniforme
+      dotTone = smoothstep(0.12, 0.88, dotTone);
 
-        float s2 = dot(warped, vec2(-styleDir.y, styleDir.x)) * u_styleCell * 1.6 - combined * 0.9;
-        float w2 = aaw(s2);
-        float d2 = abs(fract(s2) - 0.5);
-        float halfW2 = max(tone - 0.62, 0.0) * 0.55;
-        float cross = 1.0 - smoothstep(halfW2 - w2, halfW2 + w2, d2);
+      float r = sqrt(dotTone) * 0.60;
+      float dist = length(fract(g) - 0.5 - jitter);
+      float dotInk = 1.0 - smoothstep(r - 0.07, r + 0.07, dist);
+      float accentShare = 0.90 + 0.07 * fract(u_seed.x * 3.71);
+      float accentDot = step(accentShare, hash21(id + 3.1)) * step(0.45, dotTone);
 
-        color = background;
-        color = mix(color, u_lineColor, ink * 0.85);
-        color = mix(color, u_lineColor, cross * 0.70);
-        color = mix(color, u_accentColor, structural * 0.30);
-      }
-      else if (style > 2.5 && style < 3.5) {
-        // mancha: faixas chapadas com borda nitida e antisserrilhada
-        float v = bandValue * 0.5;
-        float w = aaw(v);
-        float k = floor(v);
-        float idx = mod(k + floor(u_seed.x * 4.0), 4.0);
-        float idxNext = mod(idx + 1.0, 4.0);
-
-        vec3 c0 = background;
-        vec3 c1 = mix(background, u_accentColor, 0.62);
-        vec3 c2 = mix(background, deep, 0.78);
-        vec3 c3 = mix(background, u_lineColor, 0.40);
-
-        vec3 a = idx < 0.5 ? c0 : idx < 1.5 ? c1 : idx < 2.5 ? c2 : c3;
-        vec3 b = idxNext < 0.5 ? c0 : idxNext < 1.5 ? c1 : idxNext < 2.5 ? c2 : c3;
-        float t = smoothstep(1.0 - w, 1.0, fract(v));
-
-        color = mix(a, b, t);
-        color = mix(color, background, (1.0 - mask) * 0.55);
-        color = mix(color, u_lineColor, fineLines * 0.22);
-        color *= 1.0 + (n2 - 0.5) * 0.05;
-      }
-      else if (style > 3.5 && style < 4.5) {
-        // fluxo: linhas de corrente que contornam as massas
-        float stream =
-          dot(warped, vec2(-styleDir.y, styleDir.x)) * u_styleCell * 1.2 +
-          softPresence * 2.4 +
-          sin(combined * 3.0 + u_seed.y * 6.2831) * 0.35 -
-          cavityForce * 1.2;
-        float streamLine = contour(stream, 1.0, 0.05, mix(0.5, 1.1, tone));
-        float accentStream = contour(stream * 0.25 + 0.125, 1.0, 0.05, 1.3);
-
-        color = mix(background, deep, elevation * u_fillAmount * 0.8);
-        color = mix(color, u_lineColor, streamLine * (0.45 + 0.45 * tone));
-        color = mix(color, u_accentColor, accentStream * 0.75);
-      }
-      else if (style > 4.5) {
-        // celulas: mosaico organico (voronoi) que segue o campo
-        vec2 vp = warped * u_styleCell;
-        vec2 ip = floor(vp);
-        vec2 fp = fract(vp);
-        float d1 = 8.0;
-        float d2 = 8.0;
-        vec2 bestId = ip;
-
-        for (int j = -1; j <= 1; j++) {
-          for (int i = -1; i <= 1; i++) {
-            vec2 o = vec2(float(i), float(j));
-            vec2 id = ip + o;
-            vec2 pt = vec2(hash21(id), hash21(id + 19.7));
-            pt = 0.5 + 0.36 * sin(u_time * 0.12 + 6.2831 * pt);
-            vec2 r = o + pt - fp;
-            float d = dot(r, r);
-            if (d < d1) {
-              d2 = d1;
-              d1 = d;
-              bestId = id;
-            }
-            else if (d < d2) {
-              d2 = d;
-            }
-          }
-        }
-
-        float border = sqrt(d2) - sqrt(d1);
-        float bw = aaw(border);
-        float edge = 1.0 - smoothstep(0.035 - bw, 0.035 + bw, border);
-        float pick = hash21(bestId + 7.7);
-
-        vec3 c0 = background;
-        vec3 c1 = mix(background, u_accentColor, 0.55);
-        vec3 c2 = mix(background, deep, 0.70);
-        vec3 c3 = mix(background, u_lineColor, 0.35);
-        vec3 cellColor = pick < 0.34 ? c0 : pick < 0.58 ? c3 : pick < 0.82 ? c2 : c1;
-
-        color = mix(cellColor, deep, tone * 0.30);
-        color = mix(color, background, (1.0 - mask) * 0.35);
-        color = mix(color, u_lineColor, edge * 0.85);
-        color *= 1.0 + (n2 - 0.5) * 0.04;
-      }
+      color = mix(background, deep, fill * 0.35);
+      color = mix(color, mix(u_lineColor, u_accentColor, accentDot), dotInk * 0.88);
 
 
       color =
