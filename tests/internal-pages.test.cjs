@@ -13,12 +13,24 @@ test("API page documents the production Receitando API", () => {
   assert.match(html, /\/api\/health/);
   assert.match(html, /\/api\/ingredients/);
   assert.match(html, /\/api\/recipes/);
-  assert.match(html, /\/api\/recipes\/slug\/:slug/);
+  assert.match(html, /\/api\/recipes\/:slug/);
   assert.match(html, /\/api\/recipes\/match/);
   assert.match(html, /\/api\/auth\/register/);
   assert.match(html, /\/api\/auth\/login/);
   assert.match(html, /\/api\/auth\/me/);
   assert.match(html, /\/api\/auth\/logout/);
+});
+
+test("API page documents the Pitou and AcertÔ APIs", () => {
+  const html = read("api/index.html");
+
+  assert.match(html, /https:\/\/pitou\.com\.br/);
+  assert.match(html, /https:\/\/github\.com\/pitado\/pitou/);
+  assert.match(html, /\/api\/painel\/orders/);
+  assert.match(html, /\/api\/tracking\/:token/);
+  assert.match(html, /\/api\/courier\/:token/);
+  assert.match(html, /https:\/\/www\.acerto\.site/);
+  assert.match(html, /\/api\/groups/);
 });
 
 test("API page links to production app and source", () => {
