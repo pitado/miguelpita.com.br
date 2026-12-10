@@ -13,7 +13,7 @@
   // escorrendo na água.
   const box = document.getElementById("blobBox");
   const canvas = document.getElementById("blobCanvas");
-  const picker = document.getElementById("blobPalettes");
+  const picker = document.getElementById("blobPicker");
   if (!box || !canvas) return;
 
   const gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: false });
@@ -103,8 +103,8 @@ void main(){
   const u = {};
   for (const name of ["T", "K", "PX", "B", "V", "Q"]) u[name] = gl.getUniformLocation(program, name);
 
-  // Paletas de três cores vizinhas no círculo cromático: o degradê entre
-  // elas passa por tons que existem de verdade, sem cinza no meio.
+  // Atalhos: três cores vizinhas no círculo cromático, cujo degradê passa
+  // por tons que existem de verdade, sem cinza no meio.
   const PALETTES = {
     "por-do-sol": ["#ff4f6d", "#ff9455", "#ffd166"],
     "oceano": ["#2ee6d6", "#2f86ff", "#7a5cff"],
@@ -146,22 +146,16 @@ void main(){
     lab: [0, 0, 0], labFrom: [0, 0, 0]
   }));
 
-  // Troca de paleta com transição suave.
+  // Troca de cores com transição suave.
   let mixT = 1;
-  function setPalette(name, instant) {
-    const colors = (PALETTES[name] || PALETTES[DEFAULT]).map(toOklab);
+  function applyColors(hexes, instant) {
+    const labs = hexes.map(toOklab);
     balls.forEach(b => {
-      b.labFrom = instant ? colors[b.ci] : b.lab.slice();
-      b.labTo = colors[b.ci];
-      if (instant) b.lab = colors[b.ci].slice();
+      b.labFrom = instant ? labs[b.ci] : b.lab.slice();
+      b.labTo = labs[b.ci];
+      if (instant) b.lab = labs[b.ci].slice();
     });
     mixT = instant ? 1 : 0;
-    if (picker) {
-      for (const button of picker.querySelectorAll("[data-palette]")) {
-        button.setAttribute("aria-checked", String(button.dataset.palette === name));
-      }
-    }
-    try { localStorage.setItem("lab-bolinha-paleta", name); } catch (error) { /* sem storage, tudo bem */ }
     start();
   }
 
@@ -406,18 +400,204 @@ void main(){
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
   }
 
-  if (picker) {
-    picker.addEventListener("click", event => {
-      const button = event.target.closest("[data-palette]");
-      if (button) setPalette(button.dataset.palette, false);
+  // ---------- Círculo cromático ----------
+  // Três marcadores, um por cor (matiz = ângulo, intensidade = distância do
+  // centro). Com "cores vizinhas" ligado, o do meio gira o trio e as pontas
+  // abrem ou fecham o leque, então o degradê continua suave.
+  const wheel = document.getElementById("blobWheel");
+  const harmony = document.getElementById("blobHarmony");
+  const chips = picker ? picker.querySelectorAll("[data-chip]") : [];
+  const HEX = /^#[0-9a-f]{6}$/i;
+  let colors = PALETTES[DEFAULT].slice();
+  let marks = [];
+
+  function hsvToHex(h, s) {
+    const f = n => { const k = (n + h / 60) % 6; return 1 - s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return "#" + [f(5), f(3), f(1)].map(c => Math.round(c * 255).toString(16).padStart(2, "0")).join("");
+  }
+  function hexToHsv(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    let h = 0;
+    if (d) {
+      if (max === r) h = ((g - b) / d) % 6;
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h = (h * 60 + 360) % 360;
+    }
+    return { h, s: max ? d / max : 0 };
+  }
+  const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
+  const spreadOf = () => (Math.abs(angDiff(marks[1].h, marks[0].h)) + Math.abs(angDiff(marks[1].h, marks[2].h))) / 2;
+
+  function save() {
+    try { localStorage.setItem("lab-bolinha-cores", JSON.stringify({ c: colors, h: !harmony || harmony.checked })); }
+    catch (error) { /* sem storage, tudo bem */ }
+  }
+
+  function updateChips() {
+    chips.forEach(chip => {
+      const hex = colors[Number(chip.dataset.chip)];
+      chip.querySelector("i").style.background = hex;
+      chip.querySelector("code").textContent = hex;
     });
   }
 
-  let saved = DEFAULT;
-  try { saved = localStorage.getItem("lab-bolinha-paleta") || DEFAULT; } catch (error) { /* sem storage */ }
-  if (!PALETTES[saved]) saved = DEFAULT;
+  let wheelImg = null, wheelPx = 0;
+  function drawWheel() {
+    if (!wheel || !wheel.clientWidth) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const px = Math.round(wheel.clientWidth * ratio);
+    const ctx = wheel.getContext("2d");
+    if (px !== wheelPx) {
+      wheelPx = px;
+      wheel.width = wheel.height = px;
+      wheelImg = ctx.createImageData(px, px);
+      const R = px / 2, data = wheelImg.data;
+      for (let y = 0; y < px; y++) {
+        for (let x = 0; x < px; x++) {
+          const dx = x + 0.5 - R, dy = y + 0.5 - R, dist = Math.hypot(dx, dy);
+          if (dist > R) continue;
+          const hex = hsvToHex((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, dist / R);
+          const o = (y * px + x) * 4;
+          data[o] = parseInt(hex.slice(1, 3), 16);
+          data[o + 1] = parseInt(hex.slice(3, 5), 16);
+          data[o + 2] = parseInt(hex.slice(5, 7), 16);
+          data[o + 3] = Math.min(1, R - dist) * 255;
+        }
+      }
+    }
+    ctx.putImageData(wheelImg, 0, 0);
+    const R = px / 2;
+    const pos = m => [R + Math.cos(m.h * Math.PI / 180) * m.s * (R - 2), R + Math.sin(m.h * Math.PI / 180) * m.s * (R - 2)];
+    // Linha ligando o trio: mostra o caminho do degradê.
+    ctx.lineWidth = 2 * ratio;
+    ctx.strokeStyle = "rgba(0,0,0,.55)";
+    ctx.beginPath();
+    marks.forEach((m, i) => { const [x, y] = pos(m); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.stroke();
+    marks.forEach((m, i) => {
+      const [x, y] = pos(m);
+      const r = (i === 1 && (!harmony || harmony.checked) ? 13 : 11) * ratio;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = colors[i];
+      ctx.fill();
+      ctx.lineWidth = 3 * ratio;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+      ctx.lineWidth = 1 * ratio;
+      ctx.strokeStyle = "#000";
+      ctx.beginPath();
+      ctx.arc(x, y, r + 1.5 * ratio, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+  }
+
+  function setMarks(next, instant) {
+    marks = next;
+    colors = marks.map(m => hsvToHex(m.h, m.s));
+    applyColors(colors, instant);
+    updateChips();
+    drawWheel();
+  }
+
+  function moveMark(i, h, sat) {
+    if (!harmony || harmony.checked) {
+      let center = marks[1].h, spread = spreadOf();
+      if (i === 1) center = h;
+      else spread = Math.max(12, Math.min(75, Math.abs(angDiff(center, h))));
+      setMarks([
+        { h: (center - spread + 360) % 360, s: sat },
+        { h: center, s: sat },
+        { h: (center + spread) % 360, s: sat }
+      ], true);
+    }
+    else {
+      const next = marks.map(m => ({ ...m }));
+      next[i] = { h, s: sat };
+      setMarks(next, true);
+    }
+  }
+
+  if (wheel) {
+    let dragging = -1;
+    const point = event => {
+      const rect = wheel.getBoundingClientRect(), R = rect.width / 2;
+      const dx = event.clientX - rect.left - R, dy = event.clientY - rect.top - R;
+      return { h: (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, s: Math.min(1, Math.hypot(dx, dy) / R), dx, dy, R };
+    };
+    wheel.addEventListener("pointerdown", event => {
+      const p = point(event);
+      let best = Infinity;
+      marks.forEach((m, i) => {
+        const mx = Math.cos(m.h * Math.PI / 180) * m.s * p.R, my = Math.sin(m.h * Math.PI / 180) * m.s * p.R;
+        const dist = Math.hypot(p.dx - mx, p.dy - my);
+        if (dist < best) { best = dist; dragging = i; }
+      });
+      wheel.setPointerCapture(event.pointerId);
+      moveMark(dragging, p.h, p.s);
+    });
+    wheel.addEventListener("pointermove", event => {
+      if (dragging < 0) return;
+      const p = point(event);
+      moveMark(dragging, p.h, p.s);
+    });
+    const end = () => { if (dragging >= 0) { dragging = -1; save(); } };
+    wheel.addEventListener("pointerup", end);
+    wheel.addEventListener("pointercancel", end);
+    // Teclado: setas giram o trio e mudam a intensidade.
+    wheel.addEventListener("keydown", event => {
+      const turn = { ArrowLeft: -6, ArrowRight: 6 }[event.key] || 0;
+      const sat = { ArrowUp: 0.06, ArrowDown: -0.06 }[event.key] || 0;
+      if (!turn && !sat) return;
+      event.preventDefault();
+      setMarks(marks.map(m => ({ h: (m.h + turn + 360) % 360, s: Math.max(0.1, Math.min(1, m.s + sat)) })), true);
+      save();
+    });
+    new ResizeObserver(drawWheel).observe(wheel);
+  }
+
+  if (harmony) {
+    harmony.addEventListener("change", () => {
+      if (harmony.checked) {
+        // Reorganiza o trio em volta da cor do meio.
+        const spread = Math.max(12, Math.min(75, spreadOf()));
+        const sat = (marks[0].s + marks[1].s + marks[2].s) / 3;
+        const c = marks[1].h;
+        setMarks([{ h: (c - spread + 360) % 360, s: sat }, { h: c, s: sat }, { h: (c + spread) % 360, s: sat }], false);
+      }
+      else drawWheel();
+      save();
+    });
+  }
+
+  if (picker) {
+    picker.addEventListener("click", event => {
+      const button = event.target.closest("[data-palette]");
+      if (!button) return;
+      colors = PALETTES[button.dataset.palette].slice();
+      marks = colors.map(hexToHsv);
+      applyColors(colors, false);
+      updateChips();
+      drawWheel();
+      save();
+    });
+  }
+
+  try {
+    const stored = JSON.parse(localStorage.getItem("lab-bolinha-cores") || "null");
+    if (stored && Array.isArray(stored.c) && stored.c.length === 3 && stored.c.every(c => HEX.test(c))) {
+      colors = stored.c.map(c => c.toLowerCase());
+      if (harmony && typeof stored.h === "boolean") harmony.checked = stored.h;
+    }
+  }
+  catch (error) { /* sem storage ou valor inválido: usa o padrão */ }
+  marks = colors.map(hexToHsv);
   balls.forEach(b => { [b.x, b.y] = home(b, 0); b.r = b.base; });
-  setPalette(saved, true);
+  applyColors(colors, true);
+  updateChips();
+  drawWheel();
 
   const observer = new IntersectionObserver(entries => {
     visible = entries.some(entry => entry.isIntersecting);
