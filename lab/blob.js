@@ -8,9 +8,10 @@
   // também estica para buscar o pedaço.
   //
   // Técnica: cada bolha é uma SDF de elipse esticada na direção em que anda,
-  // coladas por "smooth min". As cores se misturam em OKLab (degradê sem
-  // cinza no meio), com os pesos deformados por ruído para parecer pigmento
-  // escorrendo na água.
+  // coladas por "smooth min". As cores se misturam como tinta, no modelo RYB
+  // (vermelho, amarelo, azul): vermelho + amarelo = laranja, amarelo + azul =
+  // verde, azul + vermelho = roxo. Os pesos são deformados por ruído para
+  // parecer pigmento escorrendo na água.
   const box = document.getElementById("blobBox");
   const canvas = document.getElementById("blobCanvas");
   const picker = document.getElementById("blobPicker");
@@ -38,14 +39,15 @@ float rho(vec2 p,vec3 b,vec3 v){
 }
 float sd(vec2 p,vec3 b,vec3 v){return (rho(p,b,v)-1.)*b.z/sqrt(1.+v.z);}
 float field(vec2 p){float d=sd(p,B[0],V[0]);for(int i=1;i<${N};i++){d=smin(d,sd(p,B[i],V[i]),K);}return d;}
-vec3 oklabToLinear(vec3 c){
- float l=c.x+.3963377774*c.y+.2158037573*c.z;
- float m=c.x-.1055613458*c.y-.0638541728*c.z;
- float s=c.x-.0894841775*c.y-1.2914855480*c.z;
- l=l*l*l;m=m*m*m;s=s*s*s;
- return vec3(4.0767416621*l-3.3077115913*m+.2309699292*s,
-  -1.2684380046*l+2.6097574011*m-.3413193965*s,
-  -.0041960863*l-.7034186147*m+1.7076147010*s);
+// RYB -> RGB por interpolação no cubo de cores do pintor (Gossett & Chen),
+// com os cantos ajustados para cores vivas.
+vec3 rybToRgb(vec3 c){
+ c=clamp(c,0.,1.);
+ vec3 x0=mix(vec3(1.),vec3(.95,.12,.16),c.x);
+ vec3 x1=mix(vec3(1.,.86,.1),vec3(1.,.52,.06),c.x);
+ vec3 x2=mix(vec3(.1,.36,.9),vec3(.55,.16,.74),c.x);
+ vec3 x3=mix(vec3(.08,.66,.3),vec3(.2,.11,.07),c.x);
+ return mix(mix(x0,x1,c.y),mix(x2,x3,c.y),c.z);
 }
 void main(){
  vec2 p=gl_FragCoord.xy;
@@ -55,15 +57,20 @@ void main(){
  vec2 np=p/(70.*PX);
  vec2 warp=vec2(vnoise(np+vec2(T*.12,0.)),vnoise(np+vec2(17.3,T*.1)))-.5;
  vec2 pw=p+warp*38.*PX;
- vec3 lab=vec3(0.);float ws=0.;
- for(int i=0;i<${N};i++){float q=rho(pw,B[i],V[i]);float w=exp(-q*q*.85);lab+=Q[i]*w;ws+=w;}
- lab/=max(ws,1e-5);
+ // mistura de tinta: soma os pigmentos e reescala para manter a força da
+ // tinta mais forte, assim amarelo + azul vira verde (0,1,1), não um verde lavado
+ vec3 ryb=vec3(0.);float ws=0.,amt=0.;
+ for(int i=0;i<${N};i++){
+  float q=rho(pw,B[i],V[i]);float w=exp(-q*q*.85);
+  ryb+=Q[i]*w;amt+=max(Q[i].x,max(Q[i].y,Q[i].z))*w;ws+=w;
+ }
+ ryb/=max(ws,1e-5);amt/=max(ws,1e-5);
+ float top=max(ryb.x,max(ryb.y,ryb.z));
+ if(top>1e-4)ryb*=amt/top;
  // densidade irregular do pigmento e borda um pouco mais carregada
  float dens=vnoise(p/(26.*PX)+T*.05)*.6+vnoise(p/(9.*PX))*.4;
- lab.x+=(dens-.5)*.045;
- lab.x-=.05*smoothstep(-16.*PX,0.,d);
- lab.yz*=1.+.12*smoothstep(-16.*PX,0.,d);
- vec3 col=max(oklabToLinear(lab),0.);
+ ryb*=1.+(dens-.5)*.12+.1*smoothstep(-16.*PX,0.,d);
+ vec3 col=pow(rybToRgb(ryb),vec3(2.2));
  // volume suave a partir do gradiente do campo
  float e=1.5*PX;
  vec2 g=vec2(field(p+vec2(e,0.))-field(p-vec2(e,0.)),field(p+vec2(0.,e))-field(p-vec2(0.,e)));
@@ -103,30 +110,25 @@ void main(){
   const u = {};
   for (const name of ["T", "K", "PX", "B", "V", "Q"]) u[name] = gl.getUniformLocation(program, name);
 
-  // Atalhos: três cores vizinhas no círculo cromático, cujo degradê passa
-  // por tons que existem de verdade, sem cinza no meio.
-  const PALETTES = {
-    "por-do-sol": ["#ff4f6d", "#ff9455", "#ffd166"],
-    "oceano": ["#2ee6d6", "#2f86ff", "#7a5cff"],
-    "lavanda": ["#ff8ad8", "#b07cff", "#6cc8ff"],
-    "aurora": ["#c6ff6b", "#2fdcae", "#2f8cff"],
-    "cereja": ["#ff3f8e", "#c03bff", "#ff8a5c"]
-  };
-  const DEFAULT = "por-do-sol";
+  // Mesmo cubo do shader, para desenhar o círculo e mostrar o hex.
+  const CUBE = [
+    [1, 1, 1], [0.95, 0.12, 0.16], [1, 0.86, 0.1], [1, 0.52, 0.06],
+    [0.1, 0.36, 0.9], [0.55, 0.16, 0.74], [0.08, 0.66, 0.3], [0.2, 0.11, 0.07]
+  ];
+  const lerp3 = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
+  function rybToRgb([r, y, b]) {
+    const x0 = lerp3(CUBE[0], CUBE[1], r), x1 = lerp3(CUBE[2], CUBE[3], r);
+    const x2 = lerp3(CUBE[4], CUBE[5], r), x3 = lerp3(CUBE[6], CUBE[7], r);
+    return lerp3(lerp3(x0, x1, y), lerp3(x2, x3, y), b);
+  }
+  const toHex = rgb => "#" + rgb.map(c => Math.round(Math.max(0, Math.min(1, c)) * 255).toString(16).padStart(2, "0")).join("");
 
-  function toOklab(hex) {
-    const [r, g, b] = [1, 3, 5].map(i => {
-      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-    });
-    const l = Math.cbrt(0.4122214708 * r + 0.5363355178 * g + 0.0514459929 * b);
-    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-    return [
-      0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-      1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-      0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
-    ];
+  // Matiz no círculo do pintor: 0° vermelho, 120° amarelo, 240° azul, com as
+  // secundárias no meio. A distância do centro é a quantidade de tinta
+  // (no centro, só água: branco).
+  function markToRyb(h, s) {
+    const f = n => { const k = (n + h / 60) % 6; return 1 - Math.max(0, Math.min(k, 4 - k, 1)); };
+    return [f(5) * s, f(3) * s, f(1) * s];
   }
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -143,17 +145,16 @@ void main(){
     x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0,
     free: 0, pull: 1, away: false,
     gx: 0, gy: 0,
-    lab: [0, 0, 0], labFrom: [0, 0, 0]
+    ryb: [0, 0, 0], rybFrom: [0, 0, 0], rybTo: [0, 0, 0]
   }));
 
   // Troca de cores com transição suave.
   let mixT = 1;
-  function applyColors(hexes, instant) {
-    const labs = hexes.map(toOklab);
+  function applyColors(rybs, instant) {
     balls.forEach(b => {
-      b.labFrom = instant ? labs[b.ci] : b.lab.slice();
-      b.labTo = labs[b.ci];
-      if (instant) b.lab = labs[b.ci].slice();
+      b.rybFrom = instant ? rybs[b.ci].slice() : b.ryb.slice();
+      b.rybTo = rybs[b.ci].slice();
+      if (instant) b.ryb = rybs[b.ci].slice();
     });
     mixT = instant ? 1 : 0;
     start();
@@ -212,18 +213,7 @@ void main(){
     if (mixT < 1) {
       mixT = Math.min(1, mixT + dt * 1.6);
       const e = mixT * mixT * (3 - 2 * mixT);
-      // Interpola em LCh (claridade, croma, matiz): a cor gira pelo círculo
-      // cromático em vez de atravessar o cinza.
-      balls.forEach(b => {
-        const [L1, a1, b1] = b.labFrom, [L2, a2, b2] = b.labTo;
-        const c1 = Math.hypot(a1, b1), c2 = Math.hypot(a2, b2);
-        const h1 = Math.atan2(b1, a1);
-        let dh = Math.atan2(b2, a2) - h1;
-        if (dh > Math.PI) dh -= Math.PI * 2;
-        if (dh < -Math.PI) dh += Math.PI * 2;
-        const L = L1 + (L2 - L1) * e, c = c1 + (c2 - c1) * e, h = h1 + dh * e;
-        b.lab = [L, Math.cos(h) * c, Math.sin(h) * c];
-      });
+      balls.forEach(b => { b.ryb = lerp3(b.rybFrom, b.rybTo, e); });
     }
 
     // Quem está longe do seu lugar na massa conta como "fora".
@@ -371,7 +361,7 @@ void main(){
       const speed = Math.hypot(b.vx, b.vy);
       const stretch = Math.min(0.45, speed / 800);
       V.push(speed > 1 ? b.vx / speed : 1, speed > 1 ? -b.vy / speed : 0, stretch);
-      Q.push(...b.lab);
+      Q.push(...b.ryb);
     });
     gl.uniform1f(u.T, clock);
     gl.uniform1f(u.K, 32 * S * dpr);
@@ -400,38 +390,21 @@ void main(){
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
   }
 
-  // ---------- Círculo cromático ----------
-  // Três marcadores, um por cor (matiz = ângulo, intensidade = distância do
-  // centro). Com "cores vizinhas" ligado, o do meio gira o trio e as pontas
-  // abrem ou fecham o leque, então o degradê continua suave.
+  // ---------- Círculo cromático (do pintor) ----------
+  // Três marcadores, um por cor (matiz = ângulo, quantidade de tinta =
+  // distância do centro). Com "cores vizinhas" ligado, o do meio gira o trio
+  // e as pontas abrem ou fecham o leque, então o degradê continua suave.
   const wheel = document.getElementById("blobWheel");
   const harmony = document.getElementById("blobHarmony");
   const chips = picker ? picker.querySelectorAll("[data-chip]") : [];
-  const HEX = /^#[0-9a-f]{6}$/i;
-  let colors = PALETTES[DEFAULT].slice();
-  let marks = [];
+  let marks = [{ h: 120, s: 0.95 }, { h: 180, s: 0.95 }, { h: 240, s: 0.95 }];
+  let colors = [];
 
-  function hsvToHex(h, s) {
-    const f = n => { const k = (n + h / 60) % 6; return 1 - s * Math.max(0, Math.min(k, 4 - k, 1)); };
-    return "#" + [f(5), f(3), f(1)].map(c => Math.round(c * 255).toString(16).padStart(2, "0")).join("");
-  }
-  function hexToHsv(hex) {
-    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
-    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
-    let h = 0;
-    if (d) {
-      if (max === r) h = ((g - b) / d) % 6;
-      else if (max === g) h = (b - r) / d + 2;
-      else h = (r - g) / d + 4;
-      h = (h * 60 + 360) % 360;
-    }
-    return { h, s: max ? d / max : 0 };
-  }
   const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
   const spreadOf = () => (Math.abs(angDiff(marks[1].h, marks[0].h)) + Math.abs(angDiff(marks[1].h, marks[2].h))) / 2;
 
   function save() {
-    try { localStorage.setItem("lab-bolinha-cores", JSON.stringify({ c: colors, h: !harmony || harmony.checked })); }
+    try { localStorage.setItem("lab-bolinha-tinta", JSON.stringify({ m: marks, h: !harmony || harmony.checked })); }
     catch (error) { /* sem storage, tudo bem */ }
   }
 
@@ -463,11 +436,11 @@ void main(){
         for (let x = 0; x < px; x++) {
           const dx = x + 0.5 - R, dy = y + 0.5 - R, dist = Math.hypot(dx, dy);
           if (dist > R - 0.5) continue;
-          const hex = hsvToHex((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, dist / R);
+          const rgb = rybToRgb(markToRyb((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, dist / R));
           const o = (y * px + x) * 4;
-          data[o] = safe(parseInt(hex.slice(1, 3), 16));
-          data[o + 1] = safe(parseInt(hex.slice(3, 5), 16));
-          data[o + 2] = safe(parseInt(hex.slice(5, 7), 16));
+          data[o] = safe(rgb[0] * 255);
+          data[o + 1] = safe(rgb[1] * 255);
+          data[o + 2] = safe(rgb[2] * 255);
           data[o + 3] = 255;
         }
       }
@@ -500,8 +473,9 @@ void main(){
 
   function setMarks(next, instant) {
     marks = next;
-    colors = marks.map(m => hsvToHex(m.h, m.s));
-    applyColors(colors, instant);
+    const rybs = marks.map(m => markToRyb(m.h, m.s));
+    colors = rybs.map(c => toHex(rybToRgb(c)));
+    applyColors(rybs, instant);
     updateChips();
     drawWheel();
   }
@@ -510,7 +484,7 @@ void main(){
     if (!harmony || harmony.checked) {
       let center = marks[1].h, spread = spreadOf();
       if (i === 1) center = h;
-      else spread = Math.max(12, Math.min(75, Math.abs(angDiff(center, h))));
+      else spread = Math.max(12, Math.min(120, Math.abs(angDiff(center, h))));
       setMarks([
         { h: (center - spread + 360) % 360, s: sat },
         { h: center, s: sat },
@@ -565,7 +539,7 @@ void main(){
     harmony.addEventListener("change", () => {
       if (harmony.checked) {
         // Reorganiza o trio em volta da cor do meio.
-        const spread = Math.max(12, Math.min(75, spreadOf()));
+        const spread = Math.max(12, Math.min(120, spreadOf()));
         const sat = (marks[0].s + marks[1].s + marks[2].s) / 3;
         const c = marks[1].h;
         setMarks([{ h: (c - spread + 360) % 360, s: sat }, { h: c, s: sat }, { h: (c + spread) % 360, s: sat }], false);
@@ -575,32 +549,17 @@ void main(){
     });
   }
 
-  if (picker) {
-    picker.addEventListener("click", event => {
-      const button = event.target.closest("[data-palette]");
-      if (!button) return;
-      colors = PALETTES[button.dataset.palette].slice();
-      marks = colors.map(hexToHsv);
-      applyColors(colors, false);
-      updateChips();
-      drawWheel();
-      save();
-    });
-  }
-
   try {
-    const stored = JSON.parse(localStorage.getItem("lab-bolinha-cores") || "null");
-    if (stored && Array.isArray(stored.c) && stored.c.length === 3 && stored.c.every(c => HEX.test(c))) {
-      colors = stored.c.map(c => c.toLowerCase());
+    const stored = JSON.parse(localStorage.getItem("lab-bolinha-tinta") || "null");
+    const ok = m => m && Number.isFinite(m.h) && Number.isFinite(m.s) && m.s >= 0 && m.s <= 1;
+    if (stored && Array.isArray(stored.m) && stored.m.length === 3 && stored.m.every(ok)) {
+      marks = stored.m.map(m => ({ h: ((m.h % 360) + 360) % 360, s: m.s }));
       if (harmony && typeof stored.h === "boolean") harmony.checked = stored.h;
     }
   }
   catch (error) { /* sem storage ou valor inválido: usa o padrão */ }
-  marks = colors.map(hexToHsv);
   balls.forEach(b => { [b.x, b.y] = home(b, 0); b.r = b.base; });
-  applyColors(colors, true);
-  updateChips();
-  drawWheel();
+  setMarks(marks, true);
 
   const observer = new IntersectionObserver(entries => {
     visible = entries.some(entry => entry.isIntersecting);

@@ -121,14 +121,12 @@ test("lab shows the gooey blob experiment", () => {
   assert.match(html, /blob\.js/);
   assert.match(js, /smin/);
   assert.match(js, /prefers-reduced-motion/);
-  assert.match(html, /id="blobPalettes"/);
   assert.match(html, /id="blobWheel"/);
   assert.match(html, /id="blobHarmony"/);
-  assert.match(js, /hsvToHex/);
-  for (const name of ["por-do-sol", "oceano", "lavanda", "aurora", "cereja"]) {
-    assert.match(html, new RegExp(`data-palette="${name}"`));
-    assert.match(js, new RegExp(`"${name}"`));
-  }
+  assert.doesNotMatch(html, /data-palette=/);
+  // Mistura de tinta (RYB) tanto no shader quanto no círculo.
+  assert.match(js, /vec3 rybToRgb/);
+  assert.match(js, /function rybToRgb/);
 });
 
 test("notes page is just a bar and a textarea", () => {
