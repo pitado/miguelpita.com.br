@@ -23,7 +23,7 @@
     return;
   }
 
-  const N = 6;
+  const N = 3;
   const VS = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
   const FS = `precision highp float;
 uniform float T;uniform float K;uniform float PX;
@@ -132,14 +132,13 @@ void main(){
   const rnd = (a, b) => a + Math.random() * (b - a);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Seis bolhas, duas de cada cor, vizinhas na massa: assim as três cores
-  // ficam em regiões e o degradê corre entre elas.
-  const COLOR_OF = [0, 0, 1, 1, 2, 2];
+  // Uma bolha por cor: puxar uma bolha tira aquela cor inteira do degradê.
+  const COLOR_OF = [0, 1, 2];
   const balls = COLOR_OF.map((ci, i) => ({
     ci,
-    base: [31, 26, 30, 25, 29, 24][i],
+    base: [42, 38, 36][i],
     ang: i * (Math.PI * 2 / N),
-    orbit: [17, 21, 17, 21, 17, 21][i],
+    orbit: [17, 19, 18][i],
     phase: i * 1.7,
     x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0,
     free: 0, pull: 1, away: false,
@@ -210,7 +209,7 @@ void main(){
   }
 
   // Ímã: puxão que cresce com o inverso do quadrado da distância.
-  const MAGNET = 9000;
+  const MAGNET = 4.0e6;
   function step(dt) {
     clock += dt;
     const t = clock;
@@ -307,13 +306,15 @@ void main(){
     const rect = canvas.getBoundingClientRect();
     return [(event.clientX - rect.left - W / 2) / S, (event.clientY - rect.top - H / 2) / S];
   }
+  // Pega a cor que está embaixo do dedo: a bolha com menor distância
+  // relativa ao próprio raio (é a que mais pesa na cor daquele ponto).
   function hitTest(x, y) {
     let hit = null, best = Infinity;
     balls.forEach(b => {
-      const dist = Math.hypot(x - b.x, y - b.y) - b.r;
-      if (dist < 14 && dist < best) { best = dist; hit = b; }
+      const q = Math.hypot(x - b.x, y - b.y) / b.r;
+      if (q < best) { best = q; hit = b; }
     });
-    return hit;
+    return best < 1.45 ? hit : null;
   }
 
   canvas.addEventListener("pointerdown", event => {
