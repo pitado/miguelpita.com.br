@@ -1,19 +1,25 @@
 (() => {
   "use strict";
 
-  // Bolinha gelatinosa (metaballs): parada, é uma massa só com as cores
-  // girando por dentro. O toque é que separa: tocar arranca as cores para
-  // fora, arrastar puxa uma, segurar e soltar explode. Os pedaços voam,
-  // freiam, ficam um instante soltos e voltam para se fundir.
-  // Cada bolha é uma SDF esticada na direção em que anda; um "smooth min"
-  // cola tudo. Cores misturadas em espaço linear, luz tirada do campo.
+  // Bolinha de aquarela (metaballs). Parada, é uma massa só onde três cores
+  // se fundem num degradê que escorre devagar. O toque arranca pedaços: cada
+  // pedaço leva a sua cor pura e só volta a misturar quando encosta de novo.
+  // A volta é magnética: quanto mais perto, mais forte o puxão, e a massa
+  // também estica para buscar o pedaço.
+  //
+  // Técnica: cada bolha é uma SDF de elipse esticada na direção em que anda,
+  // coladas por "smooth min". As cores se misturam em OKLab (degradê sem
+  // cinza no meio), com os pesos deformados por ruído para parecer pigmento
+  // escorrendo na água.
   const box = document.getElementById("blobBox");
   const canvas = document.getElementById("blobCanvas");
+  const picker = document.getElementById("blobPalettes");
   if (!box || !canvas) return;
 
   const gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: false });
   if (!gl) {
     box.classList.add("is-off");
+    if (picker) picker.hidden = true;
     return;
   }
 
@@ -21,36 +27,55 @@
   const VS = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
   const FS = `precision highp float;
 uniform float T;uniform float K;uniform float PX;
-uniform vec3 B[${N}];uniform vec3 V[${N}];uniform vec3 C[${N}];
+uniform vec3 B[${N}];uniform vec3 V[${N}];uniform vec3 Q[${N}];
 float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-// distância normalizada a uma elipse: estica ao longo de V.xy por (1+V.z)
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 float rho(vec2 p,vec3 b,vec3 v){
  vec2 q=p-b.xy;float a=1.+v.z;float al=dot(q,v.xy);float pe=length(q-al*v.xy);
  return length(vec2(al/a,pe*sqrt(a)))/b.z;
 }
 float sd(vec2 p,vec3 b,vec3 v){return (rho(p,b,v)-1.)*b.z/sqrt(1.+v.z);}
 float field(vec2 p){float d=sd(p,B[0],V[0]);for(int i=1;i<${N};i++){d=smin(d,sd(p,B[i],V[i]),K);}return d;}
+vec3 oklabToLinear(vec3 c){
+ float l=c.x+.3963377774*c.y+.2158037573*c.z;
+ float m=c.x-.1055613458*c.y-.0638541728*c.z;
+ float s=c.x-.0894841775*c.y-1.2914855480*c.z;
+ l=l*l*l;m=m*m*m;s=s*s*s;
+ return vec3(4.0767416621*l-3.3077115913*m+.2309699292*s,
+  -1.2684380046*l+2.6097574011*m-.3413193965*s,
+  -.0041960863*l-.7034186147*m+1.7076147010*s);
+}
 void main(){
  vec2 p=gl_FragCoord.xy;
  float d=field(p);
  if(d>2.*PX){gl_FragColor=vec4(0.,0.,0.,1.);return;}
- vec3 col=vec3(0.);float ws=0.;
- for(int i=0;i<${N};i++){float q=rho(p,B[i],V[i]);float w=exp(-q*q*3.4);col+=C[i]*w;ws+=w;}
- col/=max(ws,1e-5);
- float lum=dot(col,vec3(.2126,.7152,.0722));
- col=max(mix(vec3(lum),col,1.35),0.);
+ // pigmento escorrendo: desloca o ponto de amostragem das cores com ruído lento
+ vec2 np=p/(70.*PX);
+ vec2 warp=vec2(vnoise(np+vec2(T*.12,0.)),vnoise(np+vec2(17.3,T*.1)))-.5;
+ vec2 pw=p+warp*38.*PX;
+ vec3 lab=vec3(0.);float ws=0.;
+ for(int i=0;i<${N};i++){float q=rho(pw,B[i],V[i]);float w=exp(-q*q*.85);lab+=Q[i]*w;ws+=w;}
+ lab/=max(ws,1e-5);
+ // densidade irregular do pigmento e borda um pouco mais carregada
+ float dens=vnoise(p/(26.*PX)+T*.05)*.6+vnoise(p/(9.*PX))*.4;
+ lab.x+=(dens-.5)*.045;
+ lab.x-=.05*smoothstep(-16.*PX,0.,d);
+ lab.yz*=1.+.12*smoothstep(-16.*PX,0.,d);
+ vec3 col=max(oklabToLinear(lab),0.);
+ // volume suave a partir do gradiente do campo
  float e=1.5*PX;
  vec2 g=vec2(field(p+vec2(e,0.))-field(p-vec2(e,0.)),field(p+vec2(0.,e))-field(p-vec2(0.,e)));
- float h=clamp(-d/(34.*PX),0.,1.);h=sqrt(h*(2.-h));
- vec3 n=normalize(vec3(normalize(g+1e-6)*(1.-h),h+.08));
+ float h=clamp(-d/(36.*PX),0.,1.);h=sqrt(h*(2.-h));
+ vec3 n=normalize(vec3(normalize(g+1e-6)*(1.-h),h+.1));
  vec3 L=normalize(vec3(-.45,.6,.75));
  float dif=max(dot(n,L),0.);
- float spec=pow(max(dot(reflect(-L,n),vec3(0.,0.,1.)),0.),28.);
- col*=.62+.5*dif;
- col+=spec*.22;
+ float spec=pow(max(dot(reflect(-L,n),vec3(0.,0.,1.)),0.),30.);
+ col*=.72+.38*dif;
+ col+=spec*.1;
  col=pow(col,vec3(1./2.2));
- col+=(hash(p+floor(T*24.))-.5)*.03;
+ col+=(hash(p+floor(T*24.))-.5)*.025;
  gl_FragColor=vec4(col*smoothstep(PX,-PX,d),1.);
 }`;
 
@@ -66,6 +91,7 @@ void main(){
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     box.classList.add("is-off");
+    if (picker) picker.hidden = true;
     return;
   }
   gl.useProgram(program);
@@ -75,32 +101,73 @@ void main(){
   gl.enableVertexAttribArray(attr);
   gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0);
   const u = {};
-  for (const name of ["T", "K", "PX", "B", "V", "C"]) u[name] = gl.getUniformLocation(program, name);
+  for (const name of ["T", "K", "PX", "B", "V", "Q"]) u[name] = gl.getUniformLocation(program, name);
 
-  const PALETTE = ["#ff3d7f", "#a259ff", "#ff7a2f", "#ffc53d", "#3d8bff", "#2fd8b5"];
-  const toLinear = hex => [1, 3, 5].map(i => Math.pow(parseInt(hex.slice(i, i + 2), 16) / 255, 2.2));
-  gl.uniform3fv(u.C, PALETTE.flatMap(toLinear));
+  // Paletas de três cores vizinhas no círculo cromático: o degradê entre
+  // elas passa por tons que existem de verdade, sem cinza no meio.
+  const PALETTES = {
+    "por-do-sol": ["#ff4f6d", "#ff9455", "#ffd166"],
+    "oceano": ["#2ee6d6", "#2f86ff", "#7a5cff"],
+    "lavanda": ["#ff8ad8", "#b07cff", "#6cc8ff"],
+    "aurora": ["#c6ff6b", "#2fdcae", "#2f8cff"],
+    "cereja": ["#ff3f8e", "#c03bff", "#ff8a5c"]
+  };
+  const DEFAULT = "por-do-sol";
+
+  function toOklab(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    const l = Math.cbrt(0.4122214708 * r + 0.5363355178 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [
+      0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    ];
+  }
 
   const rnd = (a, b) => a + Math.random() * (b - a);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Cada cor tem um lugar dentro da massa (órbita pequena) que gira devagar,
-  // então mesmo parada a bolinha muda de forma e as cores escorrem.
-  const balls = PALETTE.map((_, i) => ({
-    base: [30, 27, 26, 25, 22, 20][i],
-    ang: i * (Math.PI * 2 / 6),
-    orbit: [15, 20, 17, 22, 19, 16][i],
-    spin: (i % 2 ? -1 : 1) * (0.5 + 0.08 * i),
+  // Seis bolhas, duas de cada cor, vizinhas na massa: assim as três cores
+  // ficam em regiões e o degradê corre entre elas.
+  const COLOR_OF = [0, 0, 1, 1, 2, 2];
+  const balls = COLOR_OF.map((ci, i) => ({
+    ci,
+    base: [31, 26, 30, 25, 29, 24][i],
+    ang: i * (Math.PI * 2 / N),
+    orbit: [17, 21, 17, 21, 17, 21][i],
     phase: i * 1.7,
     x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0,
-    free: 0,      // segundos solta (sem puxar de volta) depois de arrancada
-    gx: 0, gy: 0  // alvo enquanto o dedo segura
+    free: 0, pull: 1, away: false,
+    gx: 0, gy: 0,
+    lab: [0, 0, 0], labFrom: [0, 0, 0]
   }));
+
+  // Troca de paleta com transição suave.
+  let mixT = 1;
+  function setPalette(name, instant) {
+    const colors = (PALETTES[name] || PALETTES[DEFAULT]).map(toOklab);
+    balls.forEach(b => {
+      b.labFrom = instant ? colors[b.ci] : b.lab.slice();
+      b.labTo = colors[b.ci];
+      if (instant) b.lab = colors[b.ci].slice();
+    });
+    mixT = instant ? 1 : 0;
+    if (picker) {
+      for (const button of picker.querySelectorAll("[data-palette]")) {
+        button.setAttribute("aria-checked", String(button.dataset.palette === name));
+      }
+    }
+    try { localStorage.setItem("lab-bolinha-paleta", name); } catch (error) { /* sem storage, tudo bem */ }
+    start();
+  }
 
   let W = 0, H = 0, dpr = 1, S = 1;
   let visible = true, raf = 0, last = performance.now(), clock = 0;
-  // Gesto atual: tocou em cima (press), está arrastando uma cor (grab),
-  // ou passando o dedo pela caixa (brush).
   let gesture = null;
 
   function resize() {
@@ -114,76 +181,124 @@ void main(){
   }
   const halfW = () => W / 2 / S, halfH = () => H / 2 / S;
 
+  // Lugar de cada bolha dentro da massa: o anel inteiro gira devagar e
+  // respira, então as regiões de cor escorrem uma sobre a outra.
   function home(b, t) {
-    const a = b.ang + t * b.spin;
-    const o = b.orbit * (1 + 0.3 * Math.sin(t * 1.1 + b.phase));
-    return [Math.cos(a) * o * 1.15 + Math.sin(t * 0.4) * 6, Math.sin(a) * o + Math.cos(t * 0.33) * 4];
+    const a = b.ang + t * 0.35 + 0.25 * Math.sin(t * 0.7 + b.phase);
+    const o = b.orbit * (1 + 0.25 * Math.sin(t * 0.9 + b.phase));
+    return [Math.cos(a) * o * 1.1 + Math.sin(t * 0.4) * 5, Math.sin(a) * o + Math.cos(t * 0.33) * 4];
   }
 
-  // Empurra uma cor para longe do ponto (x, y).
   function fling(b, x, y, power) {
     let dx = b.x - x, dy = b.y - y;
     let len = Math.hypot(dx, dy);
     if (len < 4) { const a = rnd(0, Math.PI * 2); dx = Math.cos(a); dy = Math.sin(a); len = 1; }
-    const speed = power * rnd(0.75, 1.25);
-    // Um leve desvio lateral faz cada pedaço sair numa curva diferente.
+    const speed = power * rnd(0.8, 1.2);
     const side = rnd(-0.35, 0.35);
     const ux = dx / len, uy = dy / len;
     b.vx += (ux - uy * side) * speed;
     b.vy += (uy + ux * side) * speed;
-    b.free = Math.max(b.free, rnd(0.28, 0.6) * Math.min(1.4, power / 700));
+    b.free = Math.max(b.free, rnd(0.3, 0.55) * Math.min(1.4, power / 700));
   }
 
   function burst(x, y, charge) {
-    const power = 520 + 780 * charge;
+    const power = 520 + 760 * charge;
     balls.forEach(b => {
       const near = Math.max(0.35, 1 - Math.hypot(b.x - x, b.y - y) / 140);
       fling(b, x, y, power * near);
     });
   }
 
+  // Ímã: puxão que cresce com o inverso do quadrado da distância.
+  const MAGNET = 9000;
   function step(dt) {
     clock += dt;
     const t = clock;
     const charging = gesture && gesture.kind === "press" ? Math.min(1, (t - gesture.t0) / 1.2) : 0;
 
+    if (mixT < 1) {
+      mixT = Math.min(1, mixT + dt * 1.6);
+      const e = mixT * mixT * (3 - 2 * mixT);
+      // Interpola em LCh (claridade, croma, matiz): a cor gira pelo círculo
+      // cromático em vez de atravessar o cinza.
+      balls.forEach(b => {
+        const [L1, a1, b1] = b.labFrom, [L2, a2, b2] = b.labTo;
+        const c1 = Math.hypot(a1, b1), c2 = Math.hypot(a2, b2);
+        const h1 = Math.atan2(b1, a1);
+        let dh = Math.atan2(b2, a2) - h1;
+        if (dh > Math.PI) dh -= Math.PI * 2;
+        if (dh < -Math.PI) dh += Math.PI * 2;
+        const L = L1 + (L2 - L1) * e, c = c1 + (c2 - c1) * e, h = h1 + dh * e;
+        b.lab = [L, Math.cos(h) * c, Math.sin(h) * c];
+      });
+    }
+
+    // Quem está longe do seu lugar na massa conta como "fora".
+    const homes = balls.map(b => home(b, t));
     balls.forEach((b, i) => {
-      const [hx, hy] = home(b, t);
+      const wasAway = b.away;
+      b.away = Math.hypot(b.x - homes[i][0], b.y - homes[i][1]) > b.base * 1.5;
+      // Encostou de volta: um tremor de gelatina.
+      if (wasAway && !b.away) b.vr += 140;
+    });
+
+    const ax = new Array(N).fill(0), ay = new Array(N).fill(0);
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        const a = balls[i], c = balls[j];
+        if (!a.away && !c.away) continue;
+        if (a.free > 0 || c.free > 0) continue;
+        const dx = c.x - a.x, dy = c.y - a.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist > 240) continue;
+        const near = Math.max(dist, (a.base + c.base) * 0.75);
+        const f = MAGNET / (near * near);
+        const ux = dx / dist, uy = dy / dist;
+        // O pedaço solto é puxado com força; quem está na massa estica um pouco até ele.
+        const fa = f * c.base * c.base / 900 * (a.away ? 1 : 0.4);
+        const fc = f * a.base * a.base / 900 * (c.away ? 1 : 0.4);
+        ax[i] += ux * fa; ay[i] += uy * fa;
+        ax[j] -= ux * fc; ay[j] -= uy * fc;
+      }
+    }
+
+    balls.forEach((b, i) => {
+      const [hx, hy] = homes[i];
       if (gesture && gesture.kind === "grab" && gesture.ball === b) {
-        // Segue o dedo com uma mola firme.
         const w = 16, z = 0.8;
         b.vx += (w * w * (b.gx - b.x) - 2 * z * w * b.vx) * dt;
         b.vy += (w * w * (b.gy - b.y) - 2 * z * w * b.vy) * dt;
       }
       else if (b.free > 0) {
-        // Solta: só atrito, então ela freia e fica um instante parada no ar.
+        // Recém-arrancado: só atrito, ele freia e fica um instante no ar.
         b.free -= dt;
-        const drag = Math.exp(-4.2 * dt);
+        b.pull = 0;
+        const drag = Math.exp(-4 * dt);
         b.vx *= drag; b.vy *= drag;
       }
       else {
-        // Volta pra casa; a mola endurece aos poucos para a volta começar macia.
-        b.pull = Math.min(1, (b.pull || 0) + dt * 2.5);
-        const w = 4.6 * (0.45 + 0.55 * b.pull) * (1 + charging * 0.6), z = 0.78;
+        b.pull = Math.min(1, b.pull + dt * 1.5);
+        const w = (b.away ? 2.2 : 4.4) * (0.4 + 0.6 * b.pull) * (1 + charging * 0.6);
+        const z = b.away ? 0.55 : 0.72;
         const sx = hx * (1 - charging * 0.55), sy = hy * (1 - charging * 0.55);
-        b.vx += (w * w * (sx - b.x) - 2 * z * w * b.vx) * dt;
-        b.vy += (w * w * (sy - b.y) - 2 * z * w * b.vy) * dt;
+        b.vx += (w * w * (sx - b.x) - 2 * z * w * b.vx + ax[i] * b.pull) * dt;
+        b.vy += (w * w * (sy - b.y) - 2 * z * w * b.vy + ay[i] * b.pull) * dt;
       }
-      if (b.free > 0) b.pull = 0;
+      // Limite de velocidade para o ímã não "teleportar" no último quadro.
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp > 1600) { b.vx *= 1600 / sp; b.vy *= 1600 / sp; }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
-      // Paredes da caixa: quica de leve em vez de sumir.
       const lx = halfW() - b.r * 0.6, ly = halfH() - b.r * 0.6;
       if (b.x > lx) { b.x = lx; b.vx = -Math.abs(b.vx) * 0.45; }
       if (b.x < -lx) { b.x = -lx; b.vx = Math.abs(b.vx) * 0.45; }
       if (b.y > ly) { b.y = ly; b.vy = -Math.abs(b.vy) * 0.45; }
       if (b.y < -ly) { b.y = -ly; b.vy = Math.abs(b.vy) * 0.45; }
 
-      // Segurando: a massa se comprime e treme, carregando a explosão.
-      const tr = b.base * (1 + 0.05 * Math.sin(t * 2 + b.phase)) * (1 - charging * 0.12)
+      const tr = b.base * (1 + 0.04 * Math.sin(t * 1.8 + b.phase)) * (1 - charging * 0.12)
         * (1 + charging * 0.05 * Math.sin(t * 28 + i * 2));
-      b.vr += (70 * (tr - b.r) - 12 * b.vr) * dt;
+      b.vr += (90 * (tr - b.r) - 9 * b.vr) * dt;
       b.r += b.vr * dt;
     });
   }
@@ -205,8 +320,7 @@ void main(){
     const [x, y] = local(event);
     canvas.setPointerCapture(event.pointerId);
     const hit = hitTest(x, y);
-    const now = performance.now();
-    gesture = { kind: hit ? "press" : "brush", ball: hit, x0: x, y0: y, px: x, py: y, pt: now, fvx: 0, fvy: 0, t0: clock };
+    gesture = { kind: hit ? "press" : "brush", ball: hit, x0: x, y0: y, px: x, py: y, pt: performance.now(), fvx: 0, fvy: 0, t0: clock };
     start();
   });
 
@@ -214,22 +328,18 @@ void main(){
     if (!gesture) return;
     const [x, y] = local(event);
     const now = performance.now();
-    const dtm = Math.max(1, now - gesture.pt) / 1000;
-    // Velocidade do dedo, suavizada.
+    const dtm = Math.max(4, now - gesture.pt) / 1000;
     gesture.fvx = gesture.fvx * 0.6 + ((x - gesture.px) / dtm) * 0.4;
     gesture.fvy = gesture.fvy * 0.6 + ((y - gesture.py) / dtm) * 0.4;
     gesture.px = x; gesture.py = y; gesture.pt = now;
 
-    if (gesture.kind === "press" && Math.hypot(x - gesture.x0, y - gesture.y0) > 7) {
-      gesture.kind = "grab";
-    }
+    if (gesture.kind === "press" && Math.hypot(x - gesture.x0, y - gesture.y0) > 7) gesture.kind = "grab";
     if (gesture.kind === "grab") {
       const b = gesture.ball;
       b.gx = Math.max(-halfW() + 16, Math.min(halfW() - 16, x));
       b.gy = Math.max(-halfH() + 16, Math.min(halfH() - 16, y));
     }
     else if (gesture.kind === "brush") {
-      // Passar o dedo pela massa empurra as cores que ele atravessa.
       const speed = Math.hypot(gesture.fvx, gesture.fvy);
       if (speed > 150) {
         balls.forEach(b => {
@@ -248,11 +358,9 @@ void main(){
     const g = gesture;
     gesture = null;
     if (g.kind === "press") {
-      // Toque rápido separa; quanto mais tempo segurou, mais forte explode.
       burst(g.x0, g.y0, Math.min(1, (clock - g.t0) / 1.2));
     }
     else if (g.kind === "grab") {
-      // Solta com a velocidade do dedo: dá pra arremessar.
       const b = g.ball;
       b.vx = g.fvx * 0.9; b.vy = g.fvy * 0.9;
       b.free = Math.min(0.6, 0.15 + Math.hypot(b.vx, b.vy) / 2500);
@@ -262,19 +370,20 @@ void main(){
   canvas.addEventListener("pointercancel", release);
 
   function draw() {
-    const B = [], V = [];
+    const B = [], V = [], Q = [];
     balls.forEach(b => {
       B.push((W / 2 + b.x * S) * dpr, (H - (H / 2 + b.y * S)) * dpr, b.r * S * dpr);
-      // Estica na direção do movimento (y invertido no WebGL).
       const speed = Math.hypot(b.vx, b.vy);
       const stretch = Math.min(0.45, speed / 800);
       V.push(speed > 1 ? b.vx / speed : 1, speed > 1 ? -b.vy / speed : 0, stretch);
+      Q.push(...b.lab);
     });
     gl.uniform1f(u.T, clock);
-    gl.uniform1f(u.K, 26 * S * dpr);
+    gl.uniform1f(u.K, 32 * S * dpr);
     gl.uniform1f(u.PX, dpr);
     gl.uniform3fv(u.B, B);
     gl.uniform3fv(u.V, V);
+    gl.uniform3fv(u.Q, Q);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -282,7 +391,7 @@ void main(){
     raf = 0;
     const elapsed = Math.min(0.05, (nowMs - last) / 1000);
     last = nowMs;
-    const moving = !reduce || gesture || balls.some(b => b.free > 0 || Math.hypot(b.vx, b.vy) > 2);
+    const moving = !reduce || gesture || mixT < 1 || balls.some(b => b.free > 0 || Math.hypot(b.vx, b.vy) > 2);
     if (moving) {
       // Passos fixos e pequenos: a física fica igual em 60 Hz ou 120 Hz.
       const sub = Math.max(1, Math.ceil(elapsed / (1 / 240)));
@@ -296,7 +405,18 @@ void main(){
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
   }
 
+  if (picker) {
+    picker.addEventListener("click", event => {
+      const button = event.target.closest("[data-palette]");
+      if (button) setPalette(button.dataset.palette, false);
+    });
+  }
+
+  let saved = DEFAULT;
+  try { saved = localStorage.getItem("lab-bolinha-paleta") || DEFAULT; } catch (error) { /* sem storage */ }
+  if (!PALETTES[saved]) saved = DEFAULT;
   balls.forEach(b => { [b.x, b.y] = home(b, 0); b.r = b.base; });
+  setPalette(saved, true);
 
   const observer = new IntersectionObserver(entries => {
     visible = entries.some(entry => entry.isIntersecting);

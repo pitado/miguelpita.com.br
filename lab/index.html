@@ -16,6 +16,10 @@
     .blob-box.is-off canvas { display: none; }
     .blob-off { display: none; color: #ccc; padding: 16px; }
     .blob-box.is-off .blob-off { display: block; }
+    .blob-palettes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+    .blob-palettes button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 10px 4px 6px; font: inherit; font-size: 0.85em; cursor: pointer; }
+    .blob-palettes button[aria-checked="true"] { font-weight: bold; outline: 2px solid #000; outline-offset: 1px; }
+    .blob-palettes i { display: inline-block; width: 30px; height: 30px; border-radius: 50%; border: 1px solid #555; }
   </style>
 </head>
 <body>
@@ -66,16 +70,25 @@
 
     <h2 id="bolinha">Bolinha</h2>
     <p>
-      Uma massa de seis cores que fica girando por dentro. O seu toque é que separa as cores: elas voam, freiam e voltam para se fundir.
+      Uma gota de aquarela com três cores que escorrem uma na outra. O seu toque
+      arranca pedaços: cada pedaço leva a sua cor e só volta a misturar quando
+      encosta de novo, puxado como por um ímã.
       É um shader WebGL com <em>metaballs</em>: cada bolha é uma função de distância
-      e um <code>smooth min</code> cola uma na outra. As cores se misturam em espaço
-      linear e a luz sai do próprio formato, por isso parece gelatina.
+      e um <code>smooth min</code> cola uma na outra. As cores se misturam em OKLab,
+      com um ruído lento deformando a mistura, por isso o degradê parece pigmento na água.
     </p>
     <div class="blob-box" id="blobBox">
-      <canvas id="blobCanvas" aria-label="Bolinha gelatinosa de seis cores. Toque para separar as cores, arraste para puxar uma, segure e solte para explodir."></canvas>
+      <canvas id="blobCanvas" aria-label="Gota de aquarela de três cores. Toque para separar as cores, arraste para puxar um pedaço, segure e solte para explodir."></canvas>
       <p class="blob-off">Seu navegador não liberou WebGL, então a bolinha não aparece aqui.</p>
     </div>
-    <p class="muted">Toque para separar as cores. Arraste uma cor para puxar ou arremessar. Segure e solte para explodir. Passar o dedo rápido pela massa também espalha.</p>
+    <div class="blob-palettes" id="blobPalettes" role="radiogroup" aria-label="Cores da bolinha">
+      <button type="button" role="radio" aria-checked="true" data-palette="por-do-sol"><i style="background:linear-gradient(135deg,#ff4f6d,#ff9455,#ffd166)"></i>pôr do sol</button>
+      <button type="button" role="radio" aria-checked="false" data-palette="oceano"><i style="background:linear-gradient(135deg,#2ee6d6,#2f86ff,#7a5cff)"></i>oceano</button>
+      <button type="button" role="radio" aria-checked="false" data-palette="lavanda"><i style="background:linear-gradient(135deg,#ff8ad8,#b07cff,#6cc8ff)"></i>lavanda</button>
+      <button type="button" role="radio" aria-checked="false" data-palette="aurora"><i style="background:linear-gradient(135deg,#c6ff6b,#2fdcae,#2f8cff)"></i>aurora</button>
+      <button type="button" role="radio" aria-checked="false" data-palette="cereja"><i style="background:linear-gradient(135deg,#ff3f8e,#c03bff,#ff8a5c)"></i>cereja</button>
+    </div>
+    <p class="muted">Toque para separar as cores. Arraste um pedaço para puxar ou arremessar. Segure e solte para explodir.</p>
 
     <h2>Ideias</h2>
     <ul>
@@ -92,6 +105,6 @@
   <script src="../grammar-v12.js?v=17"></script>
   <script src="../curation-v12.1.js?v=12.1"></script>
   <script src="./lab.js?v=2"></script>
-  <script src="./blob.js?v=4"></script>
+  <script src="./blob.js?v=5"></script>
 </body>
 </html>
