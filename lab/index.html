@@ -66,16 +66,16 @@
 
     <h2 id="bolinha">Bolinha</h2>
     <p>
-      Um corpo de bolhas que se deforma o tempo todo e satélites que saem voando e voltam para se fundir.
+      Uma massa de seis cores que fica girando por dentro. O seu toque é que separa as cores: elas voam, freiam e voltam para se fundir.
       É um shader WebGL com <em>metaballs</em>: cada bolha é uma função de distância
       e um <code>smooth min</code> cola uma na outra. As cores se misturam em espaço
       linear e a luz sai do próprio formato, por isso parece gelatina.
     </p>
     <div class="blob-box" id="blobBox">
-      <canvas id="blobCanvas" aria-label="Bolhas coloridas que se juntam e se separam. Segure para juntar, arraste para puxar uma bolha."></canvas>
+      <canvas id="blobCanvas" aria-label="Bolinha gelatinosa de seis cores. Toque para separar as cores, arraste para puxar uma, segure e solte para explodir."></canvas>
       <p class="blob-off">Seu navegador não liberou WebGL, então a bolinha não aparece aqui.</p>
     </div>
-    <p class="muted">Segure para juntar tudo. Arraste uma bolha para puxar e solte para ver voltar.</p>
+    <p class="muted">Toque para separar as cores. Arraste uma cor para puxar ou arremessar. Segure e solte para explodir. Passar o dedo rápido pela massa também espalha.</p>
 
     <h2>Ideias</h2>
     <ul>
@@ -92,6 +92,6 @@
   <script src="../grammar-v12.js?v=17"></script>
   <script src="../curation-v12.1.js?v=12.1"></script>
   <script src="./lab.js?v=2"></script>
-  <script src="./blob.js?v=3"></script>
+  <script src="./blob.js?v=4"></script>
 </body>
 </html>

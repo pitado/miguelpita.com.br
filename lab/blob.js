@@ -1,11 +1,12 @@
 (() => {
   "use strict";
 
-  // Bolinha gelatinosa (metaballs): um corpo central de três bolhas que se
-  // deforma o tempo todo e três satélites que saem voando, fazem curva,
-  // param um instante e voltam para se fundir. Cada bolha é uma função de
-  // distância (SDF) esticada na direção em que anda; um "smooth min" cola
-  // tudo. Cores misturadas em espaço linear, luz tirada do próprio campo.
+  // Bolinha gelatinosa (metaballs): parada, é uma massa só com as cores
+  // girando por dentro. O toque é que separa: tocar arranca as cores para
+  // fora, arrastar puxa uma, segurar e soltar explode. Os pedaços voam,
+  // freiam, ficam um instante soltos e voltam para se fundir.
+  // Cada bolha é uma SDF esticada na direção em que anda; um "smooth min"
+  // cola tudo. Cores misturadas em espaço linear, luz tirada do campo.
   const box = document.getElementById("blobBox");
   const canvas = document.getElementById("blobCanvas");
   if (!box || !canvas) return;
@@ -35,10 +36,10 @@ void main(){
  float d=field(p);
  if(d>2.*PX){gl_FragColor=vec4(0.,0.,0.,1.);return;}
  vec3 col=vec3(0.);float ws=0.;
- for(int i=0;i<${N};i++){float q=rho(p,B[i],V[i]);float w=exp(-q*q*2.2);col+=C[i]*w;ws+=w;}
+ for(int i=0;i<${N};i++){float q=rho(p,B[i],V[i]);float w=exp(-q*q*3.4);col+=C[i]*w;ws+=w;}
  col/=max(ws,1e-5);
  float lum=dot(col,vec3(.2126,.7152,.0722));
- col=max(mix(vec3(lum),col,1.25),0.);
+ col=max(mix(vec3(lum),col,1.35),0.);
  float e=1.5*PX;
  vec2 g=vec2(field(p+vec2(e,0.))-field(p-vec2(e,0.)),field(p+vec2(0.,e))-field(p-vec2(0.,e)));
  float h=clamp(-d/(34.*PX),0.,1.);h=sqrt(h*(2.-h));
@@ -76,8 +77,6 @@ void main(){
   const u = {};
   for (const name of ["T", "K", "PX", "B", "V", "C"]) u[name] = gl.getUniformLocation(program, name);
 
-  // Corpo: rosa, violeta, laranja. Satélites: amarelo, azul, verde-água.
-  // Tudo em linear para a mistura não ficar suja.
   const PALETTE = ["#ff3d7f", "#a259ff", "#ff7a2f", "#ffc53d", "#3d8bff", "#2fd8b5"];
   const toLinear = hex => [1, 3, 5].map(i => Math.pow(parseInt(hex.slice(i, i + 2), 16) / 255, 2.2));
   gl.uniform3fv(u.C, PALETTE.flatMap(toLinear));
@@ -85,25 +84,24 @@ void main(){
   const rnd = (a, b) => a + Math.random() * (b - a);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // role "core": gira devagar em volta do centro do corpo, sempre colado.
-  // role "sat": escolhe pontos pela caixa e vai até eles com uma mola
-  // quase crítica; como o próximo ponto chega antes de parar, faz curva.
-  const balls = [
-    { role: "core", base: 40, ang: 0.0, orbit: 13, spin: 0.9 },
-    { role: "core", base: 34, ang: 2.1, orbit: 15, spin: 0.9 },
-    { role: "core", base: 30, ang: 4.2, orbit: 12, spin: 0.9 },
-    { role: "sat", base: 30 },
-    { role: "sat", base: 19 },
-    { role: "sat", base: 15 }
-  ].map((b, i) => Object.assign(b, {
-    x: 0, y: 0, r: b.base, vx: 0, vy: 0, vr: 0, tx: 0, ty: 0,
-    next: 400 + i * 350, home: true, phase: i * 1.7
+  // Cada cor tem um lugar dentro da massa (órbita pequena) que gira devagar,
+  // então mesmo parada a bolinha muda de forma e as cores escorrem.
+  const balls = PALETTE.map((_, i) => ({
+    base: [30, 27, 26, 25, 22, 20][i],
+    ang: i * (Math.PI * 2 / 6),
+    orbit: [15, 20, 17, 22, 19, 16][i],
+    spin: (i % 2 ? -1 : 1) * (0.5 + 0.08 * i),
+    phase: i * 1.7,
+    x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0,
+    free: 0,      // segundos solta (sem puxar de volta) depois de arrancada
+    gx: 0, gy: 0  // alvo enquanto o dedo segura
   }));
 
   let W = 0, H = 0, dpr = 1, S = 1;
-  const core = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, next: 0 };
-  let held = false, dragged = null, press = null;
   let visible = true, raf = 0, last = performance.now(), clock = 0;
+  // Gesto atual: tocou em cima (press), está arrastando uma cor (grab),
+  // ou passando o dedo pela caixa (brush).
+  let gesture = null;
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -116,70 +114,76 @@ void main(){
   }
   const halfW = () => W / 2 / S, halfH = () => H / 2 / S;
 
-  function pickSat(b, now) {
-    const goOut = held ? false : (b.home ? Math.random() < 0.8 : Math.random() < 0.45);
-    b.home = !goOut;
-    if (goOut) {
-      // Longe do corpo, mas dentro da caixa.
-      const a = rnd(0, Math.PI * 2), dist = rnd(80, 150);
-      b.tx = Math.max(-halfW() + b.base + 8, Math.min(halfW() - b.base - 8, core.x + Math.cos(a) * dist * 1.25));
-      b.ty = Math.max(-halfH() + b.base + 8, Math.min(halfH() - b.base - 8, core.y + Math.sin(a) * dist * 0.8));
-      b.next = now + rnd(700, 1500);
-    }
-    else {
-      b.next = now + rnd(900, 1900);
-    }
+  function home(b, t) {
+    const a = b.ang + t * b.spin;
+    const o = b.orbit * (1 + 0.3 * Math.sin(t * 1.1 + b.phase));
+    return [Math.cos(a) * o * 1.15 + Math.sin(t * 0.4) * 6, Math.sin(a) * o + Math.cos(t * 0.33) * 4];
   }
 
-  // Integra uma mola com frequência w e amortecimento z.
-  function spring(o, tx, ty, w, z, dt) {
-    o.vx += (w * w * (tx - o.x) - 2 * z * w * o.vx) * dt;
-    o.vy += (w * w * (ty - o.y) - 2 * z * w * o.vy) * dt;
-    o.x += o.vx * dt;
-    o.y += o.vy * dt;
+  // Empurra uma cor para longe do ponto (x, y).
+  function fling(b, x, y, power) {
+    let dx = b.x - x, dy = b.y - y;
+    let len = Math.hypot(dx, dy);
+    if (len < 4) { const a = rnd(0, Math.PI * 2); dx = Math.cos(a); dy = Math.sin(a); len = 1; }
+    const speed = power * rnd(0.75, 1.25);
+    // Um leve desvio lateral faz cada pedaço sair numa curva diferente.
+    const side = rnd(-0.35, 0.35);
+    const ux = dx / len, uy = dy / len;
+    b.vx += (ux - uy * side) * speed;
+    b.vy += (uy + ux * side) * speed;
+    b.free = Math.max(b.free, rnd(0.28, 0.6) * Math.min(1.4, power / 700));
   }
 
-  function step(dt, now) {
+  function burst(x, y, charge) {
+    const power = 520 + 780 * charge;
+    balls.forEach(b => {
+      const near = Math.max(0.35, 1 - Math.hypot(b.x - x, b.y - y) / 140);
+      fling(b, x, y, power * near);
+    });
+  }
+
+  function step(dt) {
     clock += dt;
     const t = clock;
-
-    // O corpo passeia devagar perto do centro.
-    if (now > core.next) {
-      core.tx = held ? 0 : rnd(-40, 40);
-      core.ty = held ? 0 : rnd(-22, 22);
-      core.next = now + rnd(1400, 2600);
-    }
-    spring(core, core.tx, core.ty, 2.2, 0.9, dt);
+    const charging = gesture && gesture.kind === "press" ? Math.min(1, (t - gesture.t0) / 1.2) : 0;
 
     balls.forEach((b, i) => {
-      let tx, ty, w, z, tr = b.base;
-      if (b === dragged) {
-        tx = b.dx; ty = b.dy; w = 14; z = 0.75;
+      const [hx, hy] = home(b, t);
+      if (gesture && gesture.kind === "grab" && gesture.ball === b) {
+        // Segue o dedo com uma mola firme.
+        const w = 16, z = 0.8;
+        b.vx += (w * w * (b.gx - b.x) - 2 * z * w * b.vx) * dt;
+        b.vy += (w * w * (b.gy - b.y) - 2 * z * w * b.vy) * dt;
       }
-      else if (b.role === "core") {
-        const a = b.ang + t * b.spin * (held ? 3 : 1);
-        const orbit = b.orbit * (1 + 0.35 * Math.sin(t * 1.3 + b.phase));
-        tx = core.x + Math.cos(a) * orbit * 1.2;
-        ty = core.y + Math.sin(a) * orbit;
-        tr = b.base * (1 + 0.06 * Math.sin(t * 2.1 + b.phase)) * (held ? 1 + 0.07 * Math.sin(t * 9 + i) : 1);
-        w = 6; z = 0.85;
+      else if (b.free > 0) {
+        // Solta: só atrito, então ela freia e fica um instante parada no ar.
+        b.free -= dt;
+        const drag = Math.exp(-4.2 * dt);
+        b.vx *= drag; b.vy *= drag;
       }
       else {
-        if (now > b.next) pickSat(b, now);
-        if (b.home) {
-          // Volta e se enfia num lado do corpo, não exatamente no centro.
-          tx = core.x + Math.cos(b.phase + t * 0.6) * 18;
-          ty = core.y + Math.sin(b.phase + t * 0.6) * 14;
-          tr = b.base * 0.85;
-        }
-        else {
-          tx = b.tx; ty = b.ty;
-          tr = b.base * (1 + 0.05 * Math.sin(t * 2.4 + b.phase));
-        }
-        w = 5.2; z = 0.82;
+        // Volta pra casa; a mola endurece aos poucos para a volta começar macia.
+        b.pull = Math.min(1, (b.pull || 0) + dt * 2.5);
+        const w = 4.6 * (0.45 + 0.55 * b.pull) * (1 + charging * 0.6), z = 0.78;
+        const sx = hx * (1 - charging * 0.55), sy = hy * (1 - charging * 0.55);
+        b.vx += (w * w * (sx - b.x) - 2 * z * w * b.vx) * dt;
+        b.vy += (w * w * (sy - b.y) - 2 * z * w * b.vy) * dt;
       }
-      spring(b, tx, ty, w, z, dt);
-      b.vr += (60 * (tr - b.r) - 12 * b.vr) * dt;
+      if (b.free > 0) b.pull = 0;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      // Paredes da caixa: quica de leve em vez de sumir.
+      const lx = halfW() - b.r * 0.6, ly = halfH() - b.r * 0.6;
+      if (b.x > lx) { b.x = lx; b.vx = -Math.abs(b.vx) * 0.45; }
+      if (b.x < -lx) { b.x = -lx; b.vx = Math.abs(b.vx) * 0.45; }
+      if (b.y > ly) { b.y = ly; b.vy = -Math.abs(b.vy) * 0.45; }
+      if (b.y < -ly) { b.y = -ly; b.vy = Math.abs(b.vy) * 0.45; }
+
+      // Segurando: a massa se comprime e treme, carregando a explosão.
+      const tr = b.base * (1 + 0.05 * Math.sin(t * 2 + b.phase)) * (1 - charging * 0.12)
+        * (1 + charging * 0.05 * Math.sin(t * 28 + i * 2));
+      b.vr += (70 * (tr - b.r) - 12 * b.vr) * dt;
       b.r += b.vr * dt;
     });
   }
@@ -188,45 +192,71 @@ void main(){
     const rect = canvas.getBoundingClientRect();
     return [(event.clientX - rect.left - W / 2) / S, (event.clientY - rect.top - H / 2) / S];
   }
-
-  canvas.addEventListener("pointerdown", event => {
-    const [x, y] = local(event);
+  function hitTest(x, y) {
     let hit = null, best = Infinity;
     balls.forEach(b => {
       const dist = Math.hypot(x - b.x, y - b.y) - b.r;
-      if (dist < 16 && dist < best) { best = dist; hit = b; }
+      if (dist < 14 && dist < best) { best = dist; hit = b; }
     });
-    if (!hit) return;
+    return hit;
+  }
+
+  canvas.addEventListener("pointerdown", event => {
+    const [x, y] = local(event);
     canvas.setPointerCapture(event.pointerId);
-    press = { ball: hit, x, y };
-    held = true;
+    const hit = hitTest(x, y);
     const now = performance.now();
-    balls.forEach(b => { if (b.role === "sat") { b.home = true; b.next = now + 99999; } });
-    core.next = 0;
+    gesture = { kind: hit ? "press" : "brush", ball: hit, x0: x, y0: y, px: x, py: y, pt: now, fvx: 0, fvy: 0, t0: clock };
     start();
   });
 
   canvas.addEventListener("pointermove", event => {
-    if (!press) return;
+    if (!gesture) return;
     const [x, y] = local(event);
-    if (!dragged && Math.hypot(x - press.x, y - press.y) > 6) {
-      dragged = press.ball;
-      held = false;
+    const now = performance.now();
+    const dtm = Math.max(1, now - gesture.pt) / 1000;
+    // Velocidade do dedo, suavizada.
+    gesture.fvx = gesture.fvx * 0.6 + ((x - gesture.px) / dtm) * 0.4;
+    gesture.fvy = gesture.fvy * 0.6 + ((y - gesture.py) / dtm) * 0.4;
+    gesture.px = x; gesture.py = y; gesture.pt = now;
+
+    if (gesture.kind === "press" && Math.hypot(x - gesture.x0, y - gesture.y0) > 7) {
+      gesture.kind = "grab";
     }
-    if (dragged) {
-      dragged.dx = Math.max(-halfW() + 16, Math.min(halfW() - 16, x));
-      dragged.dy = Math.max(-halfH() + 16, Math.min(halfH() - 16, y));
+    if (gesture.kind === "grab") {
+      const b = gesture.ball;
+      b.gx = Math.max(-halfW() + 16, Math.min(halfW() - 16, x));
+      b.gy = Math.max(-halfH() + 16, Math.min(halfH() - 16, y));
+    }
+    else if (gesture.kind === "brush") {
+      // Passar o dedo pela massa empurra as cores que ele atravessa.
+      const speed = Math.hypot(gesture.fvx, gesture.fvy);
+      if (speed > 150) {
+        balls.forEach(b => {
+          if (Math.hypot(x - b.x, y - b.y) < b.r + 10 && b.free < 0.15) {
+            b.vx += gesture.fvx * 0.55;
+            b.vy += gesture.fvy * 0.55;
+            b.free = rnd(0.25, 0.45);
+          }
+        });
+      }
     }
   });
 
   function release() {
-    if (!press) return;
-    press = null;
-    dragged = null;
-    held = false;
-    const now = performance.now();
-    balls.forEach((b, i) => { if (b.role === "sat") b.next = now + 500 + i * 250; });
-    core.next = 0;
+    if (!gesture) return;
+    const g = gesture;
+    gesture = null;
+    if (g.kind === "press") {
+      // Toque rápido separa; quanto mais tempo segurou, mais forte explode.
+      burst(g.x0, g.y0, Math.min(1, (clock - g.t0) / 1.2));
+    }
+    else if (g.kind === "grab") {
+      // Solta com a velocidade do dedo: dá pra arremessar.
+      const b = g.ball;
+      b.vx = g.fvx * 0.9; b.vy = g.fvy * 0.9;
+      b.free = Math.min(0.6, 0.15 + Math.hypot(b.vx, b.vy) / 2500);
+    }
   }
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
@@ -237,7 +267,7 @@ void main(){
       B.push((W / 2 + b.x * S) * dpr, (H - (H / 2 + b.y * S)) * dpr, b.r * S * dpr);
       // Estica na direção do movimento (y invertido no WebGL).
       const speed = Math.hypot(b.vx, b.vy);
-      const stretch = Math.min(0.42, speed / 700);
+      const stretch = Math.min(0.45, speed / 800);
       V.push(speed > 1 ? b.vx / speed : 1, speed > 1 ? -b.vy / speed : 0, stretch);
     });
     gl.uniform1f(u.T, clock);
@@ -252,21 +282,21 @@ void main(){
     raf = 0;
     const elapsed = Math.min(0.05, (nowMs - last) / 1000);
     last = nowMs;
-    if (!reduce || press) {
+    const moving = !reduce || gesture || balls.some(b => b.free > 0 || Math.hypot(b.vx, b.vy) > 2);
+    if (moving) {
       // Passos fixos e pequenos: a física fica igual em 60 Hz ou 120 Hz.
       const sub = Math.max(1, Math.ceil(elapsed / (1 / 240)));
-      for (let i = 0; i < sub; i++) step(elapsed / sub, nowMs);
+      for (let i = 0; i < sub; i++) step(elapsed / sub);
     }
     draw();
-    if (visible && (!reduce || press)) raf = requestAnimationFrame(frame);
+    if (visible && moving) raf = requestAnimationFrame(frame);
   }
 
   function start() {
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
   }
 
-  // Começa com tudo junto no centro.
-  balls.forEach(b => { b.x = 0; b.y = 0; });
+  balls.forEach(b => { [b.x, b.y] = home(b, 0); b.r = b.base; });
 
   const observer = new IntersectionObserver(entries => {
     visible = entries.some(entry => entry.isIntersecting);
