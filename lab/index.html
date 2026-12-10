@@ -16,19 +16,24 @@
     .blob-box.is-off canvas { display: none; }
     .blob-off { display: none; color: #ccc; padding: 16px; }
     .blob-box.is-off .blob-off { display: block; }
-    .blob-palettes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-    .blob-palettes button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 10px 4px 6px; font: inherit; font-size: 0.85em; cursor: pointer; }
-    .blob-picker { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 0 0 8px; }
-    .blob-wheel { width: 200px; height: 200px; border-radius: 50%; touch-action: none; cursor: crosshair; flex: none; }
-    .blob-wheel:focus-visible { outline: 2px solid #0000ee; outline-offset: 4px; }
-    .blob-side { flex: 1 1 240px; }
-    .blob-chips { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-    .blob-chips span { display: inline-flex; align-items: center; gap: 5px; }
-    .blob-chips i { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #555; }
-    .blob-harmony { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-    .blob-harmony input { width: 20px; height: 20px; }
+    /* Controles no mesmo jeito das páginas internas: moldura em relevo,
+       botões padrão do navegador e círculo pixelado. */
+    .blob-picker { border: 2px groove #c0c0c0; padding: 8px 12px 12px; margin: 0 0 12px; }
+    .blob-picker legend { font-weight: bold; padding: 0 4px; }
+    .blob-row { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-start; }
+    .blob-wheel-frame { border: 2px inset #c0c0c0; background: #c0c0c0; padding: 6px; line-height: 0; flex: none; }
+    .blob-wheel { width: 180px; height: 180px; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; cursor: crosshair; }
+    .blob-wheel:focus-visible { outline: 1px dotted #000; outline-offset: 2px; }
+    .blob-side { flex: 1 1 220px; }
+    .blob-chips { display: grid; grid-template-columns: max-content max-content 1fr; gap: 2px 8px; align-items: center; margin: 0 0 8px; }
+    .blob-chips dt { font-weight: bold; }
+    .blob-chips dd { margin: 0; }
+    .blob-chips i { display: inline-block; width: 16px; height: 16px; border: 1px solid #000; vertical-align: middle; }
+    .blob-harmony { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
     .blob-hint { font-size: 0.85em; }
-    .blob-palettes i { display: inline-block; width: 30px; height: 30px; border-radius: 50%; border: 1px solid #555; }
+    .blob-palettes { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; }
+    .blob-palettes button { min-height: 32px; }
+    .blob-palettes i { display: inline-block; width: 12px; height: 12px; border: 1px solid #000; margin-right: 4px; vertical-align: -1px; }
   </style>
 </head>
 <body>
@@ -90,26 +95,32 @@
       <canvas id="blobCanvas" aria-label="Gota de aquarela de três cores. Toque para separar as cores, arraste para puxar um pedaço, segure e solte para explodir."></canvas>
       <p class="blob-off">Seu navegador não liberou WebGL, então a bolinha não aparece aqui.</p>
     </div>
-    <div class="blob-picker" id="blobPicker">
-      <canvas class="blob-wheel" id="blobWheel" tabindex="0" role="img"
-        aria-label="Círculo cromático com três marcadores, um por cor. Arraste para escolher; as setas giram as cores e mudam a intensidade."></canvas>
-      <div class="blob-side">
-        <p class="blob-chips">
-          <span data-chip="0"><i></i><code>#ff4f6d</code></span>
-          <span data-chip="1"><i></i><code>#ff9455</code></span>
-          <span data-chip="2"><i></i><code>#ffd166</code></span>
-        </p>
-        <label class="blob-harmony"><input type="checkbox" id="blobHarmony" checked> cores vizinhas (mantém o degradê suave)</label>
-        <p class="muted blob-hint">Arraste os marcadores no círculo. Com cores vizinhas ligado, o do meio gira as três juntas e as pontas abrem ou fecham o leque.</p>
-        <div class="blob-palettes" id="blobPalettes" role="group" aria-label="Atalhos de cores">
-          <button type="button" data-palette="por-do-sol"><i style="background:linear-gradient(135deg,#ff4f6d,#ff9455,#ffd166)"></i>pôr do sol</button>
-          <button type="button" data-palette="oceano"><i style="background:linear-gradient(135deg,#2ee6d6,#2f86ff,#7a5cff)"></i>oceano</button>
-          <button type="button" data-palette="lavanda"><i style="background:linear-gradient(135deg,#ff8ad8,#b07cff,#6cc8ff)"></i>lavanda</button>
-          <button type="button" data-palette="aurora"><i style="background:linear-gradient(135deg,#c6ff6b,#2fdcae,#2f8cff)"></i>aurora</button>
-          <button type="button" data-palette="cereja"><i style="background:linear-gradient(135deg,#ff3f8e,#c03bff,#ff8a5c)"></i>cereja</button>
+    <fieldset class="blob-picker" id="blobPicker">
+      <legend>Cores da bolinha</legend>
+      <div class="blob-row">
+        <div class="blob-wheel-frame">
+          <canvas class="blob-wheel" id="blobWheel" tabindex="0" role="img"
+            aria-label="Círculo cromático com três marcadores, um por cor. Arraste para escolher; as setas giram as cores e mudam a intensidade."></canvas>
+        </div>
+        <div class="blob-side">
+          <dl class="blob-chips">
+            <dt>cor 1</dt><dd data-chip="0"><i></i></dd><dd data-chip-code="0"><code>#ff4f6d</code></dd>
+            <dt>cor 2</dt><dd data-chip="1"><i></i></dd><dd data-chip-code="1"><code>#ff9455</code></dd>
+            <dt>cor 3</dt><dd data-chip="2"><i></i></dd><dd data-chip-code="2"><code>#ffd166</code></dd>
+          </dl>
+          <label class="blob-harmony"><input type="checkbox" id="blobHarmony" checked> cores vizinhas (degradê suave)</label>
+          <p class="muted blob-hint">Arraste os quadradinhos no círculo. Com cores vizinhas, o do meio gira as três juntas e os das pontas abrem ou fecham o leque.</p>
+          <p class="blob-hint">Atalhos:</p>
+          <div class="blob-palettes" id="blobPalettes" role="group" aria-label="Atalhos de cores">
+            <button type="button" data-palette="por-do-sol"><i style="background:linear-gradient(90deg,#ff4f6d,#ff9455,#ffd166)"></i>pôr do sol</button>
+            <button type="button" data-palette="oceano"><i style="background:linear-gradient(90deg,#2ee6d6,#2f86ff,#7a5cff)"></i>oceano</button>
+            <button type="button" data-palette="lavanda"><i style="background:linear-gradient(90deg,#ff8ad8,#b07cff,#6cc8ff)"></i>lavanda</button>
+            <button type="button" data-palette="aurora"><i style="background:linear-gradient(90deg,#c6ff6b,#2fdcae,#2f8cff)"></i>aurora</button>
+            <button type="button" data-palette="cereja"><i style="background:linear-gradient(90deg,#ff3f8e,#c03bff,#ff8a5c)"></i>cereja</button>
+          </div>
         </div>
       </div>
-    </div>
+    </fieldset>
     <p class="muted">Toque para separar as cores. Arraste uma cor para tirá-la do degradê (dá para arremessar). Segure e solte para explodir.</p>
 
     <h2>Ideias</h2>
@@ -127,6 +138,6 @@
   <script src="../grammar-v12.js?v=17"></script>
   <script src="../curation-v12.1.js?v=12.1"></script>
   <script src="./lab.js?v=2"></script>
-  <script src="./blob.js?v=7"></script>
+  <script src="./blob.js?v=8"></script>
 </body>
 </html>
