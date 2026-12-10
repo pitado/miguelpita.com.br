@@ -437,60 +437,64 @@ void main(){
 
   function updateChips() {
     chips.forEach(chip => {
-      const hex = colors[Number(chip.dataset.chip)];
-      chip.querySelector("i").style.background = hex;
-      chip.querySelector("code").textContent = hex;
+      const i = Number(chip.dataset.chip);
+      chip.querySelector("i").style.background = colors[i];
+      const code = picker.querySelector(`[data-chip-code="${i}"] code`);
+      if (code) code.textContent = colors[i];
     });
   }
 
-  let wheelImg = null, wheelPx = 0;
+  // Desenhado em 90×90 e ampliado sem suavizar: fica pixelado, com as
+  // cores arredondadas para a paleta "web-safe" de 216 cores dos anos 90.
+  const WHEEL_PX = 90;
+  let wheelImg = null;
   function drawWheel() {
-    if (!wheel || !wheel.clientWidth) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    const px = Math.round(wheel.clientWidth * ratio);
+    if (!wheel) return;
+    const px = WHEEL_PX, R = px / 2;
     const ctx = wheel.getContext("2d");
-    if (px !== wheelPx) {
-      wheelPx = px;
+    if (!wheelImg) {
       wheel.width = wheel.height = px;
-      wheelImg = ctx.createImageData(px, px);
-      const R = px / 2, data = wheelImg.data;
+      ctx.fillStyle = "#c0c0c0";
+      ctx.fillRect(0, 0, px, px);
+      wheelImg = ctx.getImageData(0, 0, px, px);
+      const data = wheelImg.data;
+      const safe = v => Math.round(v / 51) * 51;
       for (let y = 0; y < px; y++) {
         for (let x = 0; x < px; x++) {
           const dx = x + 0.5 - R, dy = y + 0.5 - R, dist = Math.hypot(dx, dy);
-          if (dist > R) continue;
+          if (dist > R - 0.5) continue;
           const hex = hsvToHex((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, dist / R);
           const o = (y * px + x) * 4;
-          data[o] = parseInt(hex.slice(1, 3), 16);
-          data[o + 1] = parseInt(hex.slice(3, 5), 16);
-          data[o + 2] = parseInt(hex.slice(5, 7), 16);
-          data[o + 3] = Math.min(1, R - dist) * 255;
+          data[o] = safe(parseInt(hex.slice(1, 3), 16));
+          data[o + 1] = safe(parseInt(hex.slice(3, 5), 16));
+          data[o + 2] = safe(parseInt(hex.slice(5, 7), 16));
+          data[o + 3] = 255;
         }
       }
     }
     ctx.putImageData(wheelImg, 0, 0);
-    const R = px / 2;
-    const pos = m => [R + Math.cos(m.h * Math.PI / 180) * m.s * (R - 2), R + Math.sin(m.h * Math.PI / 180) * m.s * (R - 2)];
-    // Linha ligando o trio: mostra o caminho do degradê.
-    ctx.lineWidth = 2 * ratio;
-    ctx.strokeStyle = "rgba(0,0,0,.55)";
+    const pos = m => [
+      Math.round(R + Math.cos(m.h * Math.PI / 180) * m.s * (R - 3)),
+      Math.round(R + Math.sin(m.h * Math.PI / 180) * m.s * (R - 3))
+    ];
+    // Linha pontilhada ligando o trio: o caminho do degradê.
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 2]);
     ctx.beginPath();
-    marks.forEach((m, i) => { const [x, y] = pos(m); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    marks.forEach((m, i) => { const [x, y] = pos(m); if (i) ctx.lineTo(x + 0.5, y + 0.5); else ctx.moveTo(x + 0.5, y + 0.5); });
     ctx.stroke();
+    ctx.setLineDash([]);
+    // Marcadores quadrados: borda preta, filete branco, a cor por dentro.
     marks.forEach((m, i) => {
       const [x, y] = pos(m);
-      const r = (i === 1 && (!harmony || harmony.checked) ? 13 : 11) * ratio;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
+      const r = i === 1 && (!harmony || harmony.checked) ? 4 : 3;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(x - r - 1, y - r - 1, r * 2 + 3, r * 2 + 3);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(x - r, y - r, r * 2 + 1, r * 2 + 1);
       ctx.fillStyle = colors[i];
-      ctx.fill();
-      ctx.lineWidth = 3 * ratio;
-      ctx.strokeStyle = "#fff";
-      ctx.stroke();
-      ctx.lineWidth = 1 * ratio;
-      ctx.strokeStyle = "#000";
-      ctx.beginPath();
-      ctx.arc(x, y, r + 1.5 * ratio, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.fillRect(x - r + 1, y - r + 1, r * 2 - 1, r * 2 - 1);
     });
   }
 
@@ -555,7 +559,6 @@ void main(){
       setMarks(marks.map(m => ({ h: (m.h + turn + 360) % 360, s: Math.max(0.1, Math.min(1, m.s + sat)) })), true);
       save();
     });
-    new ResizeObserver(drawWheel).observe(wheel);
   }
 
   if (harmony) {
