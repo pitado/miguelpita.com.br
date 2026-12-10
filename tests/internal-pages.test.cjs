@@ -122,6 +122,9 @@ test("lab shows the gooey blob experiment", () => {
   assert.match(js, /smin/);
   assert.match(js, /prefers-reduced-motion/);
   assert.match(html, /id="blobPalettes"/);
+  assert.match(html, /id="blobWheel"/);
+  assert.match(html, /id="blobHarmony"/);
+  assert.match(js, /hsvToHex/);
   for (const name of ["por-do-sol", "oceano", "lavanda", "aurora", "cereja"]) {
     assert.match(html, new RegExp(`data-palette="${name}"`));
     assert.match(js, new RegExp(`"${name}"`));
