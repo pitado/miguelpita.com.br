@@ -112,6 +112,17 @@ test("lab reads the home art profile to show this device's piece", () => {
   assert.match(html, /curation-v12\.1\.js/);
 });
 
+test("lab shows the gooey blob experiment", () => {
+  const html = read("lab/index.html");
+  const js = read("lab/blob.js");
+
+  assert.match(html, /id="blobBox"/);
+  assert.match(html, /id="blobCanvas"/);
+  assert.match(html, /blob\.js/);
+  assert.match(js, /smin/);
+  assert.match(js, /prefers-reduced-motion/);
+});
+
 test("notes page is just a bar and a textarea", () => {
   const html = read("notes/index.html");
 
