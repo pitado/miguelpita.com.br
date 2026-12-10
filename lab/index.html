@@ -31,9 +31,6 @@
     .blob-chips i { display: inline-block; width: 16px; height: 16px; border: 1px solid #000; vertical-align: middle; }
     .blob-harmony { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
     .blob-hint { font-size: 0.85em; }
-    .blob-palettes { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; }
-    .blob-palettes button { min-height: 32px; }
-    .blob-palettes i { display: inline-block; width: 12px; height: 12px; border: 1px solid #000; margin-right: 4px; vertical-align: -1px; }
   </style>
 </head>
 <body>
@@ -88,8 +85,9 @@
       arranca pedaços: cada pedaço leva a sua cor e só volta a misturar quando
       encosta de novo, puxado como por um ímã.
       É um shader WebGL com <em>metaballs</em>: cada bolha é uma função de distância
-      e um <code>smooth min</code> cola uma na outra. As cores se misturam em OKLab,
-      com um ruído lento deformando a mistura, por isso o degradê parece pigmento na água.
+      e um <code>smooth min</code> cola uma na outra. As cores se misturam como tinta
+      (modelo RYB): vermelho com amarelo dá laranja, amarelo com azul dá verde e azul
+      com vermelho dá roxo. Um ruído lento deforma a mistura, como pigmento na água.
     </p>
     <div class="blob-box" id="blobBox">
       <canvas id="blobCanvas" aria-label="Gota de aquarela de três cores. Toque para separar as cores, arraste para puxar um pedaço, segure e solte para explodir."></canvas>
@@ -100,24 +98,16 @@
       <div class="blob-row">
         <div class="blob-wheel-frame">
           <canvas class="blob-wheel" id="blobWheel" tabindex="0" role="img"
-            aria-label="Círculo cromático com três marcadores, um por cor. Arraste para escolher; as setas giram as cores e mudam a intensidade."></canvas>
+            aria-label="Círculo cromático do pintor com três marcadores, um por cor. Arraste para escolher; as setas giram as cores e mudam a quantidade de tinta."></canvas>
         </div>
         <div class="blob-side">
           <dl class="blob-chips">
-            <dt>cor 1</dt><dd data-chip="0"><i></i></dd><dd data-chip-code="0"><code>#ff4f6d</code></dd>
-            <dt>cor 2</dt><dd data-chip="1"><i></i></dd><dd data-chip-code="1"><code>#ff9455</code></dd>
-            <dt>cor 3</dt><dd data-chip="2"><i></i></dd><dd data-chip-code="2"><code>#ffd166</code></dd>
+            <dt>cor 1</dt><dd data-chip="0"><i></i></dd><dd data-chip-code="0"><code>—</code></dd>
+            <dt>cor 2</dt><dd data-chip="1"><i></i></dd><dd data-chip-code="1"><code>—</code></dd>
+            <dt>cor 3</dt><dd data-chip="2"><i></i></dd><dd data-chip-code="2"><code>—</code></dd>
           </dl>
           <label class="blob-harmony"><input type="checkbox" id="blobHarmony" checked> cores vizinhas (degradê suave)</label>
-          <p class="muted blob-hint">Arraste os quadradinhos no círculo. Com cores vizinhas, o do meio gira as três juntas e os das pontas abrem ou fecham o leque.</p>
-          <p class="blob-hint">Atalhos:</p>
-          <div class="blob-palettes" id="blobPalettes" role="group" aria-label="Atalhos de cores">
-            <button type="button" data-palette="por-do-sol"><i style="background:linear-gradient(90deg,#ff4f6d,#ff9455,#ffd166)"></i>pôr do sol</button>
-            <button type="button" data-palette="oceano"><i style="background:linear-gradient(90deg,#2ee6d6,#2f86ff,#7a5cff)"></i>oceano</button>
-            <button type="button" data-palette="lavanda"><i style="background:linear-gradient(90deg,#ff8ad8,#b07cff,#6cc8ff)"></i>lavanda</button>
-            <button type="button" data-palette="aurora"><i style="background:linear-gradient(90deg,#c6ff6b,#2fdcae,#2f8cff)"></i>aurora</button>
-            <button type="button" data-palette="cereja"><i style="background:linear-gradient(90deg,#ff3f8e,#c03bff,#ff8a5c)"></i>cereja</button>
-          </div>
+          <p class="muted blob-hint">É o círculo do pintor: vermelho, amarelo e azul nas pontas de um triângulo, e no meio deles laranja, verde e roxo. Arraste os quadradinhos; perto do centro a tinta fica mais aguada. Com cores vizinhas, o do meio gira as três juntas e os das pontas abrem ou fecham o leque.</p>
         </div>
       </div>
     </fieldset>
@@ -138,6 +128,6 @@
   <script src="../grammar-v12.js?v=17"></script>
   <script src="../curation-v12.1.js?v=12.1"></script>
   <script src="./lab.js?v=2"></script>
-  <script src="./blob.js?v=8"></script>
+  <script src="./blob.js?v=9"></script>
 </body>
 </html>
