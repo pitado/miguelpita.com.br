@@ -13,8 +13,7 @@
     .blob-box { position: relative; height: 340px; background: #000; border: 2px inset #c0c0c0; margin: 0 0 8px; overflow: hidden; }
     .blob-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
     .blob-box canvas:active { cursor: grabbing; }
-    .blob-tip { position: absolute; top: 14px; left: 50%; transform: translateX(-50%) rotate(-3deg); background: #1c1c1e; color: #fff; font: 600 13px/1 system-ui, sans-serif; padding: 8px 14px; border-radius: 999px; pointer-events: none; white-space: nowrap; }
-    .blob-box.is-off canvas, .blob-box.is-off .blob-tip { display: none; }
+    .blob-box.is-off canvas { display: none; }
     .blob-off { display: none; color: #ccc; padding: 16px; }
     .blob-box.is-off .blob-off { display: block; }
   </style>
@@ -67,16 +66,16 @@
 
     <h2 id="bolinha">Bolinha</h2>
     <p>
-      Três bolhas que se separam e se juntam num bichinho, tipo mascote de
-      assistente de voz. É um shader WebGL com <em>metaballs</em>: cada bolha é uma
-      função de distância e um <code>smooth min</code> cola uma na outra.
+      Seis bolhas de cor que orbitam, se espalham e se fundem numa massa só.
+      É um shader WebGL com <em>metaballs</em>: cada bolha é uma função de distância
+      e um <code>smooth min</code> cola uma na outra. As cores se misturam em espaço
+      linear e a luz sai do próprio formato, por isso parece gelatina.
     </p>
     <div class="blob-box" id="blobBox">
-      <canvas id="blobCanvas" aria-label="Bolinha gelatinosa animada. Segure para ela ouvir, arraste para puxar um pedaço."></canvas>
-      <span class="blob-tip" id="blobTip">Me segure para falar</span>
+      <canvas id="blobCanvas" aria-label="Bolhas coloridas que se juntam e se separam. Segure para juntar, arraste para puxar uma bolha."></canvas>
       <p class="blob-off">Seu navegador não liberou WebGL, então a bolinha não aparece aqui.</p>
     </div>
-    <p class="muted">Segure a bolinha para ela ouvir. Arraste para puxar um pedaço e solte para ver voltar.</p>
+    <p class="muted">Segure para juntar tudo. Arraste uma bolha para puxar e solte para ver voltar.</p>
 
     <h2>Ideias</h2>
     <ul>
@@ -93,6 +92,6 @@
   <script src="../grammar-v12.js?v=17"></script>
   <script src="../curation-v12.1.js?v=12.1"></script>
   <script src="./lab.js?v=2"></script>
-  <script src="./blob.js?v=1"></script>
+  <script src="./blob.js?v=2"></script>
 </body>
 </html>

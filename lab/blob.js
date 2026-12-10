@@ -1,39 +1,51 @@
 (() => {
   "use strict";
 
-  // Bolinha gelatinosa: três círculos que se separam e se fundem num
-  // personagem (metaballs). Cada círculo é uma função de distância (SDF)
-  // e um "smooth min" junta as três, criando a ponte entre elas.
+  // Bolinha gelatinosa: seis bolhas que orbitam, se afastam e se juntam
+  // (metaballs). Cada bolha é uma função de distância (SDF) e um
+  // "smooth min" cola uma na outra. As cores se misturam em espaço linear
+  // e uma luz suave, tirada do próprio campo, dá volume.
   const box = document.getElementById("blobBox");
   const canvas = document.getElementById("blobCanvas");
-  const tip = document.getElementById("blobTip");
   if (!box || !canvas) return;
 
-  const gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: true });
+  const gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: false });
   if (!gl) {
     box.classList.add("is-off");
     return;
   }
 
+  const N = 6;
   const VS = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
   const FS = `precision highp float;
-uniform float T;uniform vec3 B[3];uniform vec3 Tf[3];uniform vec4 E;uniform float BL;uniform float K;
-const vec3 C0=vec3(.98,.77,.07);const vec3 C1=vec3(.29,.88,.04);const vec3 C2=vec3(.05,.66,.78);
+uniform float T;uniform float K;uniform float PX;uniform vec3 B[${N}];uniform vec3 C[${N}];
 float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float eye(vec2 q,float r,float th){q.y/=max(.12,1.-BL);if(q.y>0.)return abs(length(q)-r)-th;return length(vec2(abs(q.x)-r,q.y))-th;}
-float wt(vec2 p,vec3 b){return 1./pow(max(length(p-b.xy)/b.z,.05),1.7);}
+float field(vec2 p){float d=length(p-B[0].xy)-B[0].z;for(int i=1;i<${N};i++){d=smin(d,length(p-B[i].xy)-B[i].z,K);}return d;}
 void main(){
  vec2 p=gl_FragCoord.xy;
- float d=smin(smin(length(p-B[0].xy)-B[0].z,length(p-B[1].xy)-B[1].z,K),length(p-B[2].xy)-B[2].z,K);
- for(int i=0;i<3;i++){d=smin(d,length(p-Tf[i].xy)-Tf[i].z,K*.3);}
- float n=hash(p+floor(T*20.));
- float w0=wt(p,B[0]),w1=wt(p,B[1]),w2=wt(p,B[2]);
- vec3 col=(C0*w0+C1*w1+C2*w2)/(w0+w1+w2)+(n-.5)*.08;
- float s=E.z;
- float de=min(eye(p-E.xy-vec2(-11.*s,0.),6.5*s,2.*s),eye(p-E.xy-vec2(11.*s,0.),6.5*s,2.*s));
- col=mix(col,vec3(.05),E.w*smoothstep(1.,-1.,de));
- float a=smoothstep(1.2,-1.2,d+(n-.5));
+ float d=field(p);
+ if(d>2.*PX){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+ // cor: cada bolha pesa por uma gaussiana da distância ao centro dela
+ vec3 col=vec3(0.);float ws=0.;
+ for(int i=0;i<${N};i++){float q=length(p-B[i].xy)/B[i].z;float w=exp(-q*q*2.4);col+=C[i]*w;ws+=w;}
+ col/=max(ws,1e-5);
+ // mistura de várias cores puxa pro cinza: devolve um pouco da saturação
+ float lum=dot(col,vec3(.2126,.7152,.0722));
+ col=max(mix(vec3(lum),col,1.25),0.);
+ // volume: normal de cúpula a partir do gradiente do campo
+ float e=1.5*PX;
+ vec2 g=vec2(field(p+vec2(e,0.))-field(p-vec2(e,0.)),field(p+vec2(0.,e))-field(p-vec2(0.,e)));
+ float h=clamp(-d/(34.*PX),0.,1.);h=sqrt(h*(2.-h));
+ vec3 n=normalize(vec3(normalize(g+1e-6)*(1.-h),h+.08));
+ vec3 L=normalize(vec3(-.45,.6,.75));
+ float dif=max(dot(n,L),0.);
+ float spec=pow(max(dot(reflect(-L,n),vec3(0.,0.,1.)),0.),28.);
+ col*=.62+.5*dif;
+ col+=spec*.22;
+ col=pow(col,vec3(1./2.2));
+ col+=(hash(p+floor(T*18.))-.5)*.035;
+ float a=smoothstep(PX,-PX,d);
  gl_FragColor=vec4(col*a,1.);
 }`;
 
@@ -58,19 +70,28 @@ void main(){
   gl.enableVertexAttribArray(attr);
   gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0);
   const u = {};
-  for (const name of ["T", "B", "Tf", "E", "BL", "K"]) u[name] = gl.getUniformLocation(program, name);
+  for (const name of ["T", "K", "PX", "B", "C"]) u[name] = gl.getUniformLocation(program, name);
 
-  // Pose de personagem: deslocamento [x, y, raio] de cada bola em relação ao centro.
-  const MERGED = [[-12, -14, 36], [11, 6, 44], [-9, 24, 27]];
-  const SPLIT_R = [29, 41, 20];
-  const balls = MERGED.map(([x, y, r]) => ({ x, y, r, vx: 0, vy: 0, vr: 0, tx: x, ty: y, tr: r }));
-  const rnd = (a, b) => a + Math.random() * (b - a);
+  // Paleta quente → fria. Convertida para linear antes de ir pro shader,
+  // assim a mistura entre duas cores não fica "suja" no meio.
+  const PALETTE = ["#ffc53d", "#ff7a2f", "#ff3d7f", "#a259ff", "#3d8bff", "#2fd8b5"];
+  const toLinear = hex => [1, 3, 5].map(i => Math.pow(parseInt(hex.slice(i, i + 2), 16) / 255, 2.2));
+  gl.uniform3fv(u.C, PALETTE.flatMap(toLinear));
+
+  // Cada bolha tem raio, fase e velocidade próprias; metade gira ao contrário,
+  // então elas se cruzam em vez de andar em fila.
+  const balls = PALETTE.map((_, i) => ({
+    base: [34, 28, 31, 26, 30, 22][i],
+    phase: i * (Math.PI * 2 / N) + 0.4 * Math.sin(i * 7.1),
+    spin: (i % 2 ? -1 : 1) * (0.32 + 0.07 * i),
+    wob: 0.6 + 0.17 * i,
+    x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, dx: 0, dy: 0
+  }));
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let W = 0, H = 0, dpr = 1, S = 1;
-  let mode = "merged", until = performance.now() + 2500;
-  let listening = false, dragged = null, press = null;
-  let blink = 0, nextBlink = 1500, visible = true, raf = 0, last = performance.now();
+  let spread = 0.5, held = false, dragged = null, press = null;
+  let visible = true, raf = 0, last = performance.now();
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -82,133 +103,102 @@ void main(){
     S = Math.min(1, H / 340, W / 360);
   }
 
-  function setMerged() {
-    balls.forEach((b, i) => { [b.tx, b.ty, b.tr] = MERGED[i]; });
-  }
-  function setSplit() {
-    const angle = rnd(0, Math.PI * 2);
-    balls.forEach((b, i) => {
-      const a = angle + i * 2.1 + rnd(-0.5, 0.5);
-      const d = rnd(45, 100);
-      b.tx = Math.cos(a) * d;
-      b.ty = Math.sin(a) * d * 0.7;
-      b.tr = SPLIT_R[i];
-    });
-  }
-  function choreo(now) {
-    if (listening || dragged || reduce || now < until) return;
-    if (mode === "merged") { mode = "split"; setSplit(); until = now + rnd(900, 1500); }
-    else if (Math.random() < 0.4) { setSplit(); until = now + rnd(700, 1100); }
-    else { mode = "merged"; setMerged(); until = now + rnd(2200, 3800); }
+  // Alvo de cada bolha no instante t: órbita elíptica + ondulação lenta.
+  function target(b, t, s) {
+    const radius = (28 + 74 * s) * (0.78 + 0.22 * Math.sin(t * b.wob + b.phase * 2));
+    const angle = b.phase + t * b.spin;
+    const breathe = held ? 1 + 0.06 * Math.sin(t * 7 + b.phase) : 1 + 0.07 * Math.sin(t * b.wob * 1.6 + b.phase);
+    return [
+      Math.cos(angle) * radius * 1.2,
+      Math.sin(angle) * radius * 0.78 + Math.sin(t * 0.7 + b.phase) * 5,
+      b.base * (0.78 + 0.22 * s) * breathe
+    ];
   }
 
-  // Coordenadas do ponteiro no espaço do personagem (centro da caixa).
+  // Abertura geral (0 = tudo junto, 1 = espalhado), suave e sem saltos:
+  // soma de senos lentos com frequências que não se repetem cedo.
+  function autoSpread(t) {
+    const w = 0.5 + 0.32 * Math.sin(t * 0.31) + 0.18 * Math.sin(t * 0.83 + 1.7);
+    return Math.max(0, Math.min(1, w));
+  }
+
+  const now0 = performance.now() / 1000;
+  balls.forEach(b => { [b.x, b.y, b.r] = target(b, now0, spread); });
+
   function local(event) {
     const rect = canvas.getBoundingClientRect();
     return [(event.clientX - rect.left - W / 2) / S, (event.clientY - rect.top - H / 2) / S];
   }
-  function setTip(text) { if (tip) tip.textContent = text; }
 
   canvas.addEventListener("pointerdown", event => {
     const [x, y] = local(event);
     let hit = null, best = Infinity;
     balls.forEach(b => {
       const dist = Math.hypot(x - b.x, y - b.y) - b.r;
-      if (dist < 14 && dist < best) { best = dist; hit = b; }
+      if (dist < 16 && dist < best) { best = dist; hit = b; }
     });
     if (!hit) return;
     canvas.setPointerCapture(event.pointerId);
     press = { ball: hit, x, y };
-    mode = "merged";
-    setMerged();
-    // Segurar sem mexer: modo "ouvindo".
-    listening = true;
-    setTip("Ouvindo…");
+    held = true;
+    start();
   });
 
   canvas.addEventListener("pointermove", event => {
     if (!press) return;
     const [x, y] = local(event);
     if (!dragged && Math.hypot(x - press.x, y - press.y) > 6) {
-      // Arrastou: puxa um pedaço da bolinha.
       dragged = press.ball;
-      listening = false;
-      setTip("Solta que ela volta");
+      held = false;
     }
     if (dragged) {
-      dragged.tx = Math.max(-W / 2 / S + 20, Math.min(W / 2 / S - 20, x));
-      dragged.ty = Math.max(-H / 2 / S + 20, Math.min(H / 2 / S - 20, y));
+      dragged.dx = Math.max(-W / 2 / S + 16, Math.min(W / 2 / S - 16, x));
+      dragged.dy = Math.max(-H / 2 / S + 16, Math.min(H / 2 / S - 16, y));
     }
   });
 
   function release() {
-    if (!press) return;
     press = null;
     dragged = null;
-    listening = false;
-    mode = "merged";
-    setMerged();
-    until = performance.now() + 1800;
-    setTip("Me segure para falar");
+    held = false;
   }
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
 
-  function frame(now) {
+  function frame(nowMs) {
     raf = 0;
-    const dt = Math.min(0.033, (now - last) / 1000);
-    last = now;
-    const t = now / 1000;
-    choreo(now);
+    const dt = Math.min(0.033, (nowMs - last) / 1000);
+    last = nowMs;
+    const t = reduce ? now0 : nowMs / 1000;
 
-    // Molas pouco amortecidas: passam do ponto e voltam, como gelatina.
-    balls.forEach((b, i) => {
-      let { tx, ty, tr } = b;
-      if (listening) {
-        const a = t * 5 + i * 2.1;
-        tx += Math.cos(a) * 6; ty += Math.sin(a) * 6; tr *= 1 + 0.07 * Math.sin(t * 9 + i);
-      }
-      else if (mode === "merged" && !reduce && b !== dragged) {
-        tx += Math.sin(t * 1.7 + i) * 2.5; ty += Math.cos(t * 1.3 + i * 2) * 2.5;
-      }
-      const k = 70, c = 7.5;
+    // Segurar junta tudo; soltar devolve ao ritmo automático, sem tranco.
+    const goal = held ? 0 : autoSpread(t);
+    spread += (goal - spread) * Math.min(1, dt * (held ? 4 : 1.6));
+
+    balls.forEach(b => {
+      let [tx, ty, tr] = target(b, t, spread);
+      let k = 26;
+      if (b === dragged) { tx = b.dx; ty = b.dy; k = 90; }
+      const c = 2 * Math.sqrt(k) * 0.62; // abaixo do crítico: macio, com leve balanço
       b.vx += (k * (tx - b.x) - c * b.vx) * dt;
       b.vy += (k * (ty - b.y) - c * b.vy) * dt;
-      b.vr += (k * (tr - b.r) - c * b.vr) * dt;
+      b.vr += (40 * (tr - b.r) - 8 * b.vr) * dt;
       b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt;
     });
 
-    // Quão perto da pose de personagem (0..1): liga olhos e topete.
-    let dist = 0;
-    balls.forEach((b, i) => { dist += Math.hypot(b.x - MERGED[i][0], b.y - MERGED[i][1]); });
-    const m = Math.max(0, Math.min(1, 1 - dist / 66));
-    let mx = 0, my = 0, mw = 0;
-    balls.forEach(b => { const w = b.r * b.r; mx += b.x * w; my += b.y * w; mw += w; });
-    mx /= mw; my /= mw;
-
-    nextBlink -= dt * 1000;
-    if (nextBlink < 0) { blink = 1; nextBlink = rnd(2000, 4500); }
-    blink = Math.max(0, blink - dt * 7);
-
-    const px = s => s * S * dpr;
-    const P = (x, y) => [(W / 2 + x * S) * dpr, (H - (H / 2 + y * S)) * dpr];
-    const B = [], Tf = [];
-    balls.forEach(b => { B.push(...P(b.x, b.y), px(b.r)); });
-    [[-11, -1], [1, 1], [12, -2]].forEach(([ox, oy], i) => {
-      Tf.push(...P(mx + ox, my - 44 + oy * 2 + Math.sin(t * 3 + i) * 1.5), px(9 + (i % 2) * 3) * m - (1 - m) * px(12));
+    const B = [];
+    balls.forEach(b => {
+      B.push((W / 2 + b.x * S) * dpr, (H - (H / 2 + b.y * S)) * dpr, b.r * S * dpr);
     });
-    const eye = P(mx + 2, my - 4);
-    const blinkAmount = listening ? 0 : (blink > 0.5 ? 1 - (blink - 0.5) * 2 : blink * 2) * 0.9;
-
-    gl.uniform1f(u.T, reduce ? 0 : t);
+    gl.uniform1f(u.T, t);
+    gl.uniform1f(u.K, (22 + 8 * (1 - spread)) * S * dpr);
+    gl.uniform1f(u.PX, dpr);
     gl.uniform3fv(u.B, B);
-    gl.uniform3fv(u.Tf, Tf);
-    gl.uniform4f(u.E, eye[0], eye[1], S * dpr, Math.max(0, (m - 0.55) / 0.45));
-    gl.uniform1f(u.BL, blinkAmount);
-    gl.uniform1f(u.K, px(24));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    if (visible) raf = requestAnimationFrame(frame);
+    // Com movimento reduzido, só redesenha enquanto alguém mexe nela.
+    const settling = Math.abs(goal - spread) > 0.002 || balls.some(b => Math.hypot(b.vx, b.vy) > 0.5);
+    if (visible && (!reduce || press || settling)) raf = requestAnimationFrame(frame);
   }
 
   function start() {
